@@ -90,6 +90,7 @@ public class AlertService extends Service {
     else if ("propcard.toggle".equals(act)) h.post(new Runnable(){ public void run(){ togglePropCard(); } });
     else if ("propcard.show".equals(act)) h.post(new Runnable(){ public void run(){ showPropCard(); } });
     else if ("propcard.hide".equals(act)) h.post(new Runnable(){ public void run(){ hidePropCard(); } });
+    else if ("menu.toggle".equals(act)) h.post(new Runnable(){ public void run(){ toggleMenu(); } });
     else if ("gamecast.toggle".equals(act)) h.post(new Runnable(){ public void run(){ toggleGamecast(); } });
     else if ("jump.go".equals(act)) { final String u = jumpUri; if (jumpActive() && u != null) { h.post(new Runnable(){ public void run(){ hideJump(); } }); openWatch(u); } }
     else if ("gamecast.show".equals(act)) h.post(new Runnable(){ public void run(){ showGamecast(); } });
@@ -513,7 +514,43 @@ public class AlertService extends Service {
     @android.webkit.JavascriptInterface public void setGamecastSize(String s) { AlertService.this.setGamecastSize(s); }
     @android.webkit.JavascriptInterface public void showJump(String title, String uri) { AlertService.this.showJump(title, uri); }
     @android.webkit.JavascriptInterface public boolean canJump() { return true; }
+    // ----- overlay menu (☰ double-press) -----
+    @android.webkit.JavascriptInterface public void closeMenu() { h.post(new Runnable(){ public void run(){ hideMenu(); } }); }
+    @android.webkit.JavascriptInterface public String tickerMode() { return cfg().getString("ticker", "off"); }
+    @android.webkit.JavascriptInterface public boolean tickerTop() { return cfg().getBoolean("tickerTop", false); }
+    @android.webkit.JavascriptInterface public void setTickerTop(final boolean top) { cfg().edit().putBoolean("tickerTop", top).apply(); h.post(new Runnable(){ public void run(){ if (ticker != null) { hideTicker(); showTicker(); } } }); }
+    @android.webkit.JavascriptInterface public void setGamecast(final boolean on) { h.post(new Runnable(){ public void run(){ if (on) { if (gamecast == null) showGamecast(); } else hideGamecast(); } }); }
+    @android.webkit.JavascriptInterface public void setPropCard(final boolean on) { h.post(new Runnable(){ public void run(){ if (on) { if (propCard == null) showPropCard(); } else hidePropCard(); } }); }
+    @android.webkit.JavascriptInterface public void cardTakeRemote() { h.post(new Runnable(){ public void run(){ hideMenu(); if (propCard == null) showPropCard(); focusPropCard(); } }); }
+    @android.webkit.JavascriptInterface public boolean isMuted() { return muted(); }
+    @android.webkit.JavascriptInterface public void setMuted(final boolean on) { muteUntil = on ? System.currentTimeMillis() + 60 * 60000L : 0; if (on) h.post(new Runnable(){ public void run(){ clearBug(); dismissCard(); } }); }
+    @android.webkit.JavascriptInterface public boolean alertsOn() { return cfg().getBoolean("alerts", true); }
+    @android.webkit.JavascriptInterface public boolean bannersOn() { return cfg().getBoolean("banners", true); }
   }
+  WebView menu;
+  void toggleMenu() { if (menu != null) hideMenu(); else showMenu(); }
+  void showMenu() {
+    if (menu != null) return;
+    String base = baseUrl(); if (base.length() == 0) return;
+    try {
+      WebView wv = makeWeb(base + "menu.html?t=" + (System.currentTimeMillis() / 300000L));
+      wv.addJavascriptInterface(new OverlayBridge(), "OV");
+      wv.setFocusable(true); wv.setFocusableInTouchMode(true);
+      wv.setOnKeyListener(new android.view.View.OnKeyListener() {
+        public boolean onKey(android.view.View v, int code, KeyEvent ev) {
+          if ((code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_MENU) && ev.getAction() == KeyEvent.ACTION_UP) { hideMenu(); return true; }
+          return code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_MENU;
+        }
+      });
+      WindowManager.LayoutParams p = overlayParams(true);
+      p.flags |= WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED;
+      p.gravity = Gravity.END | Gravity.CENTER_VERTICAL; p.x = dp(24); p.y = 0; p.width = dp(400); p.height = dp(470);
+      menu = wv; wm.addView(menu, p); wv.requestFocus();
+      h.postDelayed(menuIdle, 45000);
+    } catch (Exception e) { android.util.Log.e("HOMETV", "menu fail", e); menu = null; }
+  }
+  final Runnable menuIdle = new Runnable() { public void run() { hideMenu(); } };
+  void hideMenu() { h.removeCallbacks(menuIdle); if (menu != null) { try { wm.removeView(menu); } catch (Exception e) {} try { menu.destroy(); } catch (Exception e) {} menu = null; } }
   WebView makeWeb(String url) {
     WebView wv = new WebView(this);
     wv.setBackgroundColor(0x00000000);
@@ -673,6 +710,7 @@ public class AlertService extends Service {
         else if (path.startsWith("/propcard/toggle")) h.post(new Runnable(){ public void run(){ togglePropCard(); } });
         else if (path.startsWith("/propcard/show")) h.post(new Runnable(){ public void run(){ showPropCard(); } });
         else if (path.startsWith("/propcard/hide")) h.post(new Runnable(){ public void run(){ hidePropCard(); } });
+        else if (path.startsWith("/menu/toggle")) h.post(new Runnable(){ public void run(){ toggleMenu(); } });
         else if (path.startsWith("/gamecast/toggle")) h.post(new Runnable(){ public void run(){ toggleGamecast(); } });
         else if (path.startsWith("/gamecast/show")) h.post(new Runnable(){ public void run(){ showGamecast(); } });
         else if (path.startsWith("/gamecast/hide")) h.post(new Runnable(){ public void run(){ hideGamecast(); } });
@@ -698,5 +736,5 @@ public class AlertService extends Service {
     }
   }
 
-  @Override public void onDestroy() { running = false; h.removeCallbacks(homeWatch); try { if (server != null) server.close(); } catch (Exception e) {} dismissCard(); clearBug(); hidePropCard(); hideGamecast(); hideTicker(); hideJump2(); h.removeCallbacks(sbPoll); sbHide(); if (cur == this) cur = null; super.onDestroy(); }
+  @Override public void onDestroy() { running = false; h.removeCallbacks(homeWatch); try { if (server != null) server.close(); } catch (Exception e) {} dismissCard(); clearBug(); hidePropCard(); hideGamecast(); hideTicker(); hideJump2(); hideMenu(); h.removeCallbacks(sbPoll); sbHide(); if (cur == this) cur = null; super.onDestroy(); }
 }

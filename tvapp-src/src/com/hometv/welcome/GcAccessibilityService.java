@@ -9,7 +9,7 @@ import android.view.KeyEvent;
 import android.view.accessibility.AccessibilityEvent;
 
 // ☰ (Menu) from inside ANY app:
-//   double-press  -> props & parlays card (bottom-left)
+//   double-press  -> sports overlay menu (toggles for ticker, pop-ups, card, Gamecast)
 //   hold ~0.5 s   -> Gamecast panel (top-left)
 // A lone short press is consumed and does nothing. Key events only; no screen content is read.
 public class GcAccessibilityService extends AccessibilityService {
@@ -85,7 +85,7 @@ public class GcAccessibilityService extends AccessibilityService {
       if (longFired) { longFired = false; return true; }
       if (held >= HOLD_MS) { send("gamecast.toggle"); return true; }
       long now = e.getEventTime();
-      if (now - lastShortUp <= DOUBLE_MS) { lastShortUp = 0; h.removeCallbacks(singleTap); send("propcard.toggle"); }
+      if (now - lastShortUp <= DOUBLE_MS) { lastShortUp = 0; h.removeCallbacks(singleTap); send("menu.toggle"); }
       else { lastShortUp = now; h.removeCallbacks(singleTap); if (AlertService.jumpActive()) h.postDelayed(singleTap, DOUBLE_MS + 40); }
     }
     return true;

@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sports Overlays</title>
+<style>
+  /* Opened by a double-press of ☰ over any app. Big type for 10 feet; ▴▾ move, ◂▸ or OK change, Back closes. */
+  :root{ --bg:rgba(9,13,24,.94); --line:#2a3550; --fg:#eef3fb; --muted:#9aa7c2; --gold:#ffcc00; --on:#2ec47a; --off:#5d6780; }
+  html,body{ margin:0; height:100%; background:transparent; overflow:hidden; }
+  body{ font:500 17px/1.25 'Segoe UI',system-ui,Roboto,Arial,sans-serif; color:var(--fg); }
+  .panel{ box-sizing:border-box; height:100%; background:var(--bg); border:1px solid var(--line); border-radius:18px; padding:14px 14px 10px; display:flex; flex-direction:column; gap:8px; box-shadow:0 20px 50px -18px #000; }
+  h1{ margin:0 4px 2px; font:800 20px/1.1 'Segoe UI',system-ui,sans-serif; letter-spacing:.02em; display:flex; justify-content:space-between; align-items:baseline; }
+  h1 small{ font:600 12px sans-serif; color:var(--muted); }
+  .list{ flex:1; overflow:hidden; display:flex; flex-direction:column; gap:4px; }
+  .row{ display:flex; justify-content:space-between; align-items:center; gap:10px; padding:8px 10px; border-radius:11px; border:2px solid transparent; }
+  .row .l{ display:flex; flex-direction:column; min-width:0; }
+  .row .l span{ font-size:12px; color:var(--muted); }
+  .row.sel{ border-color:var(--gold); background:rgba(255,204,0,.08); }
+  .val{ font-weight:800; font-size:15px; white-space:nowrap; display:flex; align-items:center; gap:6px; }
+  .val i{ font-style:normal; color:var(--muted); font-size:13px; opacity:0; }
+  .row.sel .val i{ opacity:1; }
+  .sw{ width:44px; height:24px; border-radius:12px; background:var(--off); position:relative; transition:background .15s; flex:0 0 auto; }
+  .sw::after{ content:""; position:absolute; top:3px; left:3px; width:18px; height:18px; border-radius:50%; background:#fff; transition:left .15s; }
+  .sw.on{ background:var(--on); } .sw.on::after{ left:23px; }
+  .act{ color:var(--gold); }
+  .foot{ font-size:12px; color:var(--muted); text-align:center; }
+  @media (prefers-reduced-motion:reduce){ .sw,.sw::after{ transition:none; } }
+</style>
+</head>
+<body>
+<div class="panel">
+  <h1>Sports overlays <small id="clock"></small></h1>
+  <div class="list" id="list"></div>
+  <div class="foot">▴▾ move · ◂▸ or OK change · Back closes</div>
+</div>
+<script src="viewopts.js?v=3"></script>
+<script>
+(function(){
+  'use strict';
+  function g(k,d){ try{ var v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }
+  function s(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); localStorage.setItem('w2w.settingsRev', String(Date.now())); }catch(e){} }
+  function ov(fn){ var a=[].slice.call(arguments,1); try{ if(window.OV&&OV[fn]) return OV[fn].apply(OV,a); }catch(e){} return undefined; }
+  function notify(){ var n=g('w2w.notify',{})||{}; return { quiet:!!n.quiet, games:n.games!==false, props:n.props!==false }; }
+  function setNotify(k,v){ var n=notify(); n[k]=v; s('w2w.notify',n); if(k==='games') ov('setAlertPrefs', v, g('w2w.banners',true)!==false); }
+  var TK=[['off','Off'],['mine','My games'],['props','My games + props'],['all','All games']];
+  function tkMode(){ var m=ov('tickerMode')||g('w2w.ticker','off'); return TK.some(function(t){return t[0]===m;})?m:'off'; }
+  var ITEMS=[
+    {k:'ticker', name:'Ticker', sub:'Scores along the edge of the screen', kind:'cycle',
+      get:function(){ var m=tkMode(); return TK.filter(function(t){return t[0]===m;})[0][1]; },
+      step:function(d){ var i=TK.map(function(t){return t[0];}).indexOf(tkMode()); var n=TK[(i+d+TK.length)%TK.length][0]; s('w2w.ticker',n); ov('setTicker',n); }},
+    {k:'tkpos', name:'Ticker position', sub:'Top keeps the game’s own score bar clear', kind:'cycle',
+      get:function(){ return ov('tickerTop')?'Top':'Bottom'; }, step:function(){ ov('setTickerTop', !ov('tickerTop')); }},
+    {k:'tkspeed', name:'Ticker speed', kind:'cycle',
+      get:function(){ return window.W2W_VIEW?W2W_VIEW.speedLabel():'Normal'; }, step:function(){ if(window.W2W_VIEW) W2W_VIEW.cycleSpeed(); }},
+    {k:'props', name:'Prop pop-ups', sub:'Every stat change on your bets', kind:'sw',
+      get:function(){ return notify().props; }, step:function(){ setNotify('props', !notify().props); }},
+    {k:'games', name:'Game pop-ups', sub:'Scores and big moments in followed games', kind:'sw',
+      get:function(){ return notify().games; }, step:function(){ setNotify('games', !notify().games); }},
+    {k:'card', name:'Bet card', sub:'Props & parlays card, bottom-left', kind:'sw',
+      get:function(){ return !!ov('propsShown'); }, step:function(){ var on=!ov('propsShown'); setNotify('quiet', !on); ov('setPropCard', on); }},
+    {k:'gc', name:'Gamecast panel', sub:'Live game card, top-left', kind:'sw',
+      get:function(){ return !!ov('gamecastShown'); }, step:function(){ ov('setGamecast', !ov('gamecastShown')); }},
+    {k:'popos', name:'Pop-up position', kind:'cycle',
+      get:function(){ return g('w2w.popPos','bottom')==='top'?'Top':'Bottom'; }, step:function(){ s('w2w.popPos', g('w2w.popPos','bottom')==='top'?'bottom':'top'); }},
+    {k:'mute', name:'Pause everything', sub:'Hides all pop-ups for 1 hour', kind:'sw',
+      get:function(){ return !!ov('isMuted'); }, step:function(){ ov('setMuted', !ov('isMuted')); }},
+    {k:'remote', name:'Work the bet card', sub:'Hands the remote to the card', kind:'act',
+      get:function(){ return 'Open ▸'; }, step:function(){ ov('cardTakeRemote'); }},
+    {k:'close', name:'Close', kind:'act', get:function(){ return 'Back'; }, step:function(){ ov('closeMenu'); }}
+  ];
+  var sel=0, list=document.getElementById('list');
+  function esc(t){ return String(t).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c];}); }
+  function render(){
+    list.innerHTML=ITEMS.map(function(it,i){ var v=it.get();
+      var val= it.kind==='sw' ? '<span class="sw'+(v?' on':'')+'"></span>' : it.kind==='act' ? '<span class="act">'+esc(v)+'</span>' : '<i>◂</i>'+esc(v)+'<i>▸</i>';
+      return '<div class="row'+(i===sel?' sel':'')+'"><div class="l">'+esc(it.name)+(it.sub?'<span>'+esc(it.sub)+'</span>':'')+'</div><div class="val">'+val+'</div></div>'; }).join('');
+    var r=list.children[sel]; if(r&&r.scrollIntoView) r.scrollIntoView({block:'nearest'});
+  }
+  function act(d){ var it=ITEMS[sel]; it.step(d||1); setTimeout(render,120); render(); }
+  document.addEventListener('keydown',function(e){
+    var k=e.key||'', c=e.keyCode;
+    if(k==='ArrowDown'||c===40){ sel=(sel+1)%ITEMS.length; render(); e.preventDefault(); }
+    else if(k==='ArrowUp'||c===38){ sel=(sel-1+ITEMS.length)%ITEMS.length; render(); e.preventDefault(); }
+    else if(k==='ArrowRight'||c===39){ if(ITEMS[sel].kind!=='act') act(1); e.preventDefault(); }
+    else if(k==='ArrowLeft'||c===37){ if(ITEMS[sel].kind!=='act') act(-1); e.preventDefault(); }
+    else if(k==='Enter'||c===13||c===23){ act(1); e.preventDefault(); }
+    else if(k==='Escape'||k==='Backspace'||c===4){ ov('closeMenu'); e.preventDefault(); }
+  });
+  function tick(){ var d=new Date(); document.getElementById('clock').textContent=d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}); }
+  tick(); setInterval(tick,30000); render();
+})();
+</script>
+</body>
+</html>
