@@ -93,7 +93,8 @@ header{display:flex;align-items:center;gap:1.4vw;padding:1.4vw 2.5vw .6vw}
 #detail .rc .pl,.rc .sc{position:absolute;top:.4vw;left:.4vw;background:rgba(5,8,20,.78);border-radius:2vw;font-size:.7vw;padding:.1vw .5vw;font-weight:700}
 .rc .sc{left:auto;right:.4vw;color:#f5c518}
 #detail .mempty{color:#5f6d8a;font-size:1vw}
-#detail .lenses{display:flex;gap:.6vw;flex-wrap:wrap;margin:0 0 .7vw}
+#detail .lenses{display:flex;gap:.6vw;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 0 .7vw;padding:.25vw .2vw}
+#detail .lens{flex:0 0 auto;white-space:nowrap}
 #detail .lens{font:600 1vw var(--sans,sans-serif);padding:.35vw .9vw;border-radius:2vw;border:.15vw solid #2c3a5c;background:#141c33;color:#c9d3e8;cursor:pointer;outline:none}
 #detail .lens.on{background:#ffcc00;color:#111;border-color:#ffcc00}
 #detail .lens:focus{border-color:#ffcc00;box-shadow:0 0 0 .2vw rgba(255,204,0,.35)}
@@ -1520,7 +1521,7 @@ function showLens(i){ var l=lensState.list[i], t=lensState.t; if(!l||t!==curDeta
   var st=$('moreStrip'), h=$('moreHint'); if(st) st.innerHTML='<div class="mempty">Looking…</div>';
   lensCached(t,l.id,l.fn).then(function(keys){ if(curDetail!==t||lensState.cur!==i) return; var ks=pickRecs(keys,20);
     st.innerHTML=ks.length?ks.map(moreCard).join(''):'<div class="mempty">Nothing like that on your apps right now.</div>';
-    if(h) h.textContent=likeOf(t.k)===1?'saved — picks like this show on the main page too':'on your apps · ◂ ▸ to switch lists · 👍 Like to get picks on the main page'; }); }
+    if(h) h.textContent=likeOf(t.k)===1?'saved — picks like this show on the main page too':'on your apps · pick a list above and press OK · 👍 Like to get picks on the main page'; }); }
 function fillMore(t){ lensState={t:t, list:[{id:'sim', label:'🎯 Most similar', fn:function(){ return recsFor(t); }}], cur:0}; drawLenses(); showLens(0); }
 function openDetail(t,fromMore,noPush){
   if(fromMore&&curDetail&&curDetail!==t){ detailStack.push(curDetail.k); if(detailStack.length>8) detailStack.shift(); } else if(!fromMore) detailStack=[];
@@ -1590,7 +1591,6 @@ function closeOverlays(){
   return false;
 }
 window.addEventListener('popstate',function(){closeOverlays();});
-document.addEventListener('focusin',function(e){ var b=e.target; if(b&&b.classList&&b.classList.contains('lens')&&+b.dataset.lens!==lensState.cur){ clearTimeout(window.__lensT); window.__lensT=setTimeout(function(){ if(document.activeElement===b) showLens(+b.dataset.lens); },250); } });
 window.W2W_BACK=function(){
   if(window.W2W_PRIV&&W2W_PRIV.isOpen()){ W2W_PRIV.close(); var pb=document.getElementById('privBtn'); if(pb) pb.focus(); return true; } // Back closes the privacy panel, never the app
   // whatever is drawn on top answers first — a stale flag on a hidden layer must never eat Back
