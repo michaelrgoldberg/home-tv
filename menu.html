@@ -44,11 +44,15 @@
   function notify(){ var n=g('w2w.notify',{})||{}; return { quiet:!!n.quiet, games:n.games!==false, props:n.props!==false }; }
   function setNotify(k,v){ var n=notify(); n[k]=v; s('w2w.notify',n); if(k==='games') ov('setAlertPrefs', v, g('w2w.banners',true)!==false); }
   var TK=[['off','Off'],['mine','My games'],['props','My games + props'],['all','All games']];
+  function lastMode(){ var m=g('w2w.tkLast','props'); return (m==='mine'||m==='props'||m==='all')?m:'props'; }
   function tkMode(){ var m=ov('tickerMode')||g('w2w.ticker','off'); return TK.some(function(t){return t[0]===m;})?m:'off'; }
   var ITEMS=[
-    {k:'ticker', name:'Ticker', sub:'Scores along the edge of the screen', kind:'cycle',
-      get:function(){ var m=tkMode(); return TK.filter(function(t){return t[0]===m;})[0][1]; },
-      step:function(d){ var i=TK.map(function(t){return t[0];}).indexOf(tkMode()); var n=TK[(i+d+TK.length)%TK.length][0]; s('w2w.ticker',n); ov('setTicker',n); }},
+    {k:'ticker', name:'Ticker', sub:'Stays off until you turn it back on', kind:'sw',
+      get:function(){ return tkMode()!=='off'; },
+      step:function(){ if(tkMode()!=='off'){ s('w2w.tkLast',tkMode()); s('w2w.ticker','off'); ov('setTicker','off'); } else { var n=lastMode(); s('w2w.ticker',n); ov('setTicker',n); } }},
+    {k:'tkshow', name:'Ticker shows', sub:'Remembered when you turn the ticker off', kind:'cycle',
+      get:function(){ var m=tkMode()==='off'?lastMode():tkMode(); return TK.filter(function(t){return t[0]===m;})[0][1]; },
+      step:function(d){ var cur=tkMode()==='off'?lastMode():tkMode(), L=TK.slice(1), i=L.map(function(t){return t[0];}).indexOf(cur); var n=L[(i+d+L.length)%L.length][0]; s('w2w.tkLast',n); if(tkMode()!=='off'){ s('w2w.ticker',n); ov('setTicker',n); } }},
     {k:'tkpos', name:'Ticker position', sub:'Top keeps the game’s own score bar clear', kind:'cycle',
       get:function(){ return ov('tickerTop')?'Top':'Bottom'; }, step:function(){ ov('setTickerTop', !ov('tickerTop')); }},
     {k:'tkspeed', name:'Ticker speed', kind:'cycle',
@@ -61,6 +65,12 @@
       get:function(){ return !!ov('propsShown'); }, step:function(){ var on=!ov('propsShown'); setNotify('quiet', !on); ov('setPropCard', on); }},
     {k:'gc', name:'Gamecast panel', sub:'Live game card, top-left', kind:'sw',
       get:function(){ return !!ov('gamecastShown'); }, step:function(){ ov('setGamecast', !ov('gamecastShown')); }},
+    {k:'gcsize', name:'Gamecast size', kind:'cycle',
+      get:function(){ return window.W2W_VIEW?W2W_VIEW.sizeLabel():'Medium'; }, step:function(){ if(window.W2W_VIEW) W2W_VIEW.cycleSize(); }},
+    {k:'gcmulti', name:'Gamecast shows', kind:'cycle',
+      get:function(){ return window.W2W_VIEW?W2W_VIEW.multiLabel():'1 game'; }, step:function(){ if(window.W2W_VIEW) W2W_VIEW.cycleMulti(); }},
+    {k:'gcswitch', name:'Gamecast switches games', kind:'cycle',
+      get:function(){ var v=+g('w2w.gcCycle',0)||0; return v?('Every '+v+' s'):'By hand'; }, step:function(){ var o=[0,10,20,30], v=+g('w2w.gcCycle',0)||0; s('w2w.gcCycle', o[(o.indexOf(v)+1)%o.length]); }},
     {k:'popos', name:'Pop-up position', kind:'cycle',
       get:function(){ return g('w2w.popPos','bottom')==='top'?'Top':'Bottom'; }, step:function(){ s('w2w.popPos', g('w2w.popPos','bottom')==='top'?'bottom':'top'); }},
     {k:'mute', name:'Pause everything', sub:'Hides all pop-ups for 1 hour', kind:'sw',

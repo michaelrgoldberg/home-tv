@@ -256,7 +256,7 @@ header{display:flex;align-items:center;gap:1.4vw;padding:1.4vw 2.5vw .6vw}
 <body>
 <div id="home">
   <div class="bg" id="bgA"></div><div class="bg" id="bgB"></div><div class="shade"></div>
-  <div id="tk" tabindex="0"><span class="lab">SCORES</span><div class="win"><div class="run" id="tkRun"></div></div></div>
+  <div id="tk" tabindex="0" style="display:none"><span class="lab">SCORES</span><div class="win"><div class="run" id="tkRun"></div></div></div>
   <div class="credit" id="bgCredit"></div>
   <button id="goNative" class="focusable" title="Open the Hisense / Fire TV home screen">⌂ Hisense Home</button>
   <button id="goBack" class="focusable" style="display:none" title="Return to the app you were in">↩ Back</button>
@@ -2173,5 +2173,6 @@ else {
 })();
 </script>
 
+<script>(function(){ function tkOn(){ try{ return JSON.parse(localStorage.getItem("w2w.ticker")||"\"props\"")!=="off"; }catch(e){ return true; } } function apply(){ var el=document.getElementById("tk"); if(el) el.style.display=tkOn()?"":"none"; } apply(); window.addEventListener("storage",apply); setInterval(apply,3000); })();</script>
 </body>
 </html>
