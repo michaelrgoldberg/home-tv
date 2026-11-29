@@ -93,6 +93,11 @@ header{display:flex;align-items:center;gap:1.4vw;padding:1.4vw 2.5vw .6vw}
 #detail .rc .pl,.rc .sc{position:absolute;top:.4vw;left:.4vw;background:rgba(5,8,20,.78);border-radius:2vw;font-size:.7vw;padding:.1vw .5vw;font-weight:700}
 .rc .sc{left:auto;right:.4vw;color:#f5c518}
 #detail .mempty{color:#5f6d8a;font-size:1vw}
+#detail .lenses{display:flex;gap:.6vw;flex-wrap:wrap;margin:0 0 .7vw}
+#detail .lens{font:600 1vw var(--sans,sans-serif);padding:.35vw .9vw;border-radius:2vw;border:.15vw solid #2c3a5c;background:#141c33;color:#c9d3e8;cursor:pointer;outline:none}
+#detail .lens.on{background:#ffcc00;color:#111;border-color:#ffcc00}
+#detail .lens:focus{border-color:#ffcc00;box-shadow:0 0 0 .2vw rgba(255,204,0,.35)}
+#detail .lens small{opacity:.7;font-weight:400;margin-left:.3vw}
 #picker{position:fixed;inset:0;background:rgba(5,8,18,.9);display:none;align-items:center;justify-content:center;z-index:64}
 #picker.show{display:flex}
 #picker .box{background:var(--panel);padding:2vw;border-radius:1vw;display:flex;flex-wrap:wrap;gap:.8vw;max-width:70vw}
@@ -1478,10 +1483,45 @@ function moreCard(k){ var t=titles[k]; if(!t) return ''; var img=t.poster?'<img 
   var seen=getRecent().some(function(e){return e.k===k;});
   return '<div class="rc focusable" tabindex="0" data-more="'+esc(k)+'">'+img+(on[0]?'<div class="pl">'+esc(({'YouTube TV':'YTTV','Prime Video':'Prime','YouTube':'YT'})[svcName(on[0])]||svcName(on[0]))+'</div>':'')+(im&&im.r!=null?'<div class="sc">'+im.r.toFixed(1)+'</div>':'')+'<div class="cap">'+(seen?'✓ ':'')+esc(t.title)+'</div></div>'; }
 function pickRecs(keys,n){ var L=getLikes(); return keys.filter(function(k){ var v=L[k]; return usable(titles[k]) && !(v&&(v.v||v)===-1); }).slice(0,n); }
-function fillMore(t){ recsFor(t).then(function(keys){ if(curDetail!==t||!$('detail').classList.contains('show')) return;
-    var ks=pickRecs(keys,14), st=$('moreStrip'), h=$('moreHint'); if(!st) return;
-    st.innerHTML=ks.length?ks.map(moreCard).join(''):'<div class="mempty">Nothing similar on your apps right now.</div>';
-    if(h) h.textContent=ks.length?(likeOf(t.k)===1?'saved — these will show on the main page too':'on your apps · 👍 Like this one to see picks like it on the main page'):''; }); }
+// "More like this" lenses: Most similar · genre · themes (TMDB keywords like "twist ending") · director · star · studio
+var lensState={t:null, list:[], cur:0};
+var NOTABLE_CO=/^(A24|Neon|Blumhouse Productions|Pixar|Walt Disney Animation Studios|Marvel Studios|Lucasfilm Ltd\.|Studio Ghibli|Searchlight Pictures|Fox Searchlight Pictures|Focus Features|Annapurna Pictures|Plan B Entertainment|Legendary Pictures|DreamWorks Animation|Illumination|Amblin Entertainment|Syncopy|Monkeypaw Productions|HBO|Aardman|Laika|Lionsgate|Universal Pictures|Warner Bros\. Pictures|Paramount Pictures|Columbia Pictures|New Line Cinema|Miramax|Netflix|Apple Studios)$/i;
+var VIBE_KW=/twist ending|plot twist|unreliable narrator|nonlinear timeline|mind ?bend|heist|time travel|dystopi|psychological thriller|survival|revenge|coming of age|based on true story|true crime|serial killer|conspiracy|haunted house|slasher|found footage|feel-good|road trip|small town|courtroom|space travel|outer space|post-apocalyptic|cult film|underdog|sports|biography|mafia|organized crime|cyberpunk|whodunit|murder mystery|neo-noir|film noir|spy|espionage|con artist|prison|zombie|vampire|monster|alien|time loop|parallel world|artificial intelligence|superhero|anthology|dark comedy|satire|mockumentary|period drama|wwii|world war|western|martial arts|car chase|natural disaster|disaster|holiday|christmas|family relationships|friendship|high school|boxing|football|basketball|baseball|chess|cooking|music|musician/i;
+var DULL_KW=/sequel|based on (comic|novel|book)|duringcreditsstinger|aftercreditsstinger|woman director|remake|reboot|live action|3d|imax|anime|adult animation|^based on/i;
+function catalogKeys(list,kindDefault){ var seen={}, out=[]; (list||[]).forEach(function(x){ var k=(x.media_type||kindDefault)+':'+x.id; if(!seen[k]&&titles[k]){ seen[k]=1; out.push(k); } }); return out; }
+function discoverKeys(kind, params){ var ps=[1,2,3,4].map(function(p){ var q={sort_by:'vote_count.desc', page:p, language:'en-US'}; for(var k in params) q[k]=params[k]; return tmdb('/discover/'+kind,q).then(function(d){return d.results||[];}).catch(function(){return [];}); });
+  return Promise.all(ps).then(function(rs){ return catalogKeys([].concat.apply([],rs), kind); }); }
+function personKeys(id, role){ return tmdb('/person/'+id+'/combined_credits',{language:'en-US'}).then(function(d){
+    var l=role==='Director'?(d.crew||[]).filter(function(c){return c.job==='Director';}):(d.cast||[]).filter(function(c){ return (c.order==null||c.order<6) && !/himself|herself|narrator/i.test(c.character||''); });
+    l.sort(function(a,b){ return (b.vote_count||0)-(a.vote_count||0); }); return catalogKeys(l,'movie'); }).catch(function(){ return []; }); }
+function genreKeys(t, gs){ return Promise.resolve(Object.keys(titles).filter(function(k){ var x=titles[k]; return k!==t.k && x.kind===t.kind && gs.every(function(g){ return (x.genres||[]).indexOf(g)>=0; }); })
+    .sort(function(a,b){ var A=imdbFor(titles[a]), B=imdbFor(titles[b]); return ((B&&B.r)||0)-((A&&A.r)||0); }).slice(0,40)); }
+function lensCached(t,id,fn){ var ck=t.k+'|'+id; if(recCache[ck]) return Promise.resolve(recCache[ck]); return fn().then(function(ks){ ks=ks.filter(function(k){return k!==t.k;}); recCache[ck]=ks; return ks; }); }
+function buildLenses(t,x){ if(curDetail!==t) return; var kind=t.kind==='tv'?'tv':'movie', L=[{id:'sim', label:'🎯 Most similar', fn:function(){ return recsFor(t); }}];
+  var TVG=[10759,10762,10763,10764,10765,10766,10767,10768], gs=(t.genres||[]).filter(function(g){ return genres[g] && (kind==='tv' ? true : TVG.indexOf(g)<0); }).slice(0,2);
+  if(gs.length>1) L.push({id:'g2', label:'🗂 '+genres[gs[0]]+' + '+genres[gs[1]], fn:function(){ return genreKeys(t,gs); }});
+  if(gs.length) L.push({id:'g1', label:'🗂 All '+genres[gs[0]], fn:function(){ return genreKeys(t,[gs[0]]); }});
+  var kws=((x.keywords||{}).keywords||(x.keywords||{}).results||[]);
+  var pickK=kws.filter(function(k){ return VIBE_KW.test(k.name); }); if(pickK.length<2) pickK=pickK.concat(kws.filter(function(k){ return !VIBE_KW.test(k.name)&&!DULL_KW.test(k.name)&&k.name.length<26; }));
+  pickK.slice(0,3).forEach(function(k){ L.push({id:'k'+k.id, label:'🎭 '+k.name.replace(/^./,function(c){return c.toUpperCase();}), fn:function(){ return discoverKeys(kind,{with_keywords:k.id}); }}); });
+  var dir=((x.credits||{}).crew||[]).filter(function(c){return c.job==='Director';})[0] || (x.created_by||[])[0];
+  if(dir&&kind==='movie') L.push({id:'d'+dir.id, label:'🎬 '+dir.name, fn:function(){ return personKeys(dir.id,'Director'); }});
+  var star=((x.credits||{}).cast||[])[0]; if(star) L.push({id:'s'+star.id, label:'⭐ '+star.name, fn:function(){ return personKeys(star.id,'cast'); }});
+  var cos=x.production_companies||[], co=cos.filter(function(c){ return NOTABLE_CO.test(c.name); })[0]||cos[0];
+  if(co) L.push({id:'c'+co.id, label:'🏢 '+co.name, fn:function(){ return discoverKeys(kind,{with_companies:co.id}); }});
+  if(kind==='tv'&&(x.networks||[])[0]){ var nw=x.networks[0]; L.push({id:'n'+nw.id, label:'📺 More from '+nw.name, fn:function(){ return discoverKeys('tv',{with_networks:nw.id}); }}); }
+  lensState={t:t, list:L, cur:lensState.t===t?lensState.cur:0}; drawLenses();
+  // check each lens in the background; drop the ones with nothing on your apps
+  L.forEach(function(l){ lensCached(t,l.id,l.fn).then(function(ks){ l.n=pickRecs(ks,40).length; if(curDetail===t) drawLenses(); }); }); }
+function drawLenses(){ var box=$('lenses'); if(!box||lensState.t!==curDetail) return; var foc=document.activeElement&&document.activeElement.classList.contains('lens')?document.activeElement.dataset.lens:null;
+  box.innerHTML=lensState.list.map(function(l,i){ if(l.n===0&&i!==lensState.cur) return ''; return '<button class="lens focusable'+(i===lensState.cur?' on':'')+'" data-lens="'+i+'">'+esc(l.label)+(l.n?'<small>'+l.n+'</small>':'')+'</button>'; }).join('');
+  if(foc!=null){ var f=box.querySelector('[data-lens="'+foc+'"]'); if(f) f.focus(); } }
+function showLens(i){ var l=lensState.list[i], t=lensState.t; if(!l||t!==curDetail) return; lensState.cur=i; drawLenses();
+  var st=$('moreStrip'), h=$('moreHint'); if(st) st.innerHTML='<div class="mempty">Looking…</div>';
+  lensCached(t,l.id,l.fn).then(function(keys){ if(curDetail!==t||lensState.cur!==i) return; var ks=pickRecs(keys,20);
+    st.innerHTML=ks.length?ks.map(moreCard).join(''):'<div class="mempty">Nothing like that on your apps right now.</div>';
+    if(h) h.textContent=likeOf(t.k)===1?'saved — picks like this show on the main page too':'on your apps · ◂ ▸ to switch lists · 👍 Like to get picks on the main page'; }); }
+function fillMore(t){ lensState={t:t, list:[{id:'sim', label:'🎯 Most similar', fn:function(){ return recsFor(t); }}], cur:0}; drawLenses(); showLens(0); }
 function openDetail(t,fromMore,noPush){
   if(fromMore&&curDetail&&curDetail!==t){ detailStack.push(curDetail.k); if(detailStack.length>8) detailStack.shift(); } else if(!fromMore) detailStack=[];
   curDetail=t;
@@ -1498,14 +1538,15 @@ function openDetail(t,fromMore,noPush){
     '<div class="line" id="dCast" style="font-size:1.2vw;margin-top:.6vw"></div>'+
     '<div class="where">Included with: <b>'+on.map(svcName).join(', ')+'</b>.'+(on.some(function(s){return t.links&&t.links[s];})?'':' The button opens the app; search for the title there.')+'</div>'+
     '<div class="acts">'+acts+'<button class="btn focusable" id="saveBtn">'+saveLbl(t)+'</button>'+likeBtns(t)+'<button class="btn focusable" data-close="1">Back</button></div>'+
-    '<div class="more"><h4>More like this<span class="hint" id="moreHint">finding titles on your apps…</span></h4><div class="mstrip" id="moreStrip"></div></div></div>';
+    '<div class="more"><h4>More like this<span class="hint" id="moreHint">finding titles on your apps…</span></h4><div class="lenses" id="lenses"></div><div class="mstrip" id="moreStrip"></div></div></div>';
   d.classList.add('show'); d.scrollTop=0; var inner=d.querySelector(':scope>div'); if(inner) inner.scrollTop=0;
   if(!noPush){ try{history.pushState({d:1},'');}catch(e){} }
   var f=d.querySelector('.focusable'); if(f) f.focus();
   if(t.cast&&t.cast.length) $('dCast').innerHTML='<b>Starring:</b> '+esc(t.cast.join(', '));
   fillMore(t);
   // extra details: cast, director/creator, runtime, trailer
-  tmdb('/'+t.kind+'/'+t.id,{append_to_response:'credits,videos',language:'en-US'}).then(function(x){
+  tmdb('/'+t.kind+'/'+t.id,{append_to_response:'credits,videos,keywords',language:'en-US'}).then(function(x){
+    try{ buildLenses(t,x); }catch(e){}
     if(!$('detail').classList.contains('show')) return;
     var cast=((x.credits||{}).cast||[]).slice(0,6).map(function(c){return c.name;});
     var dir=((x.credits||{}).crew||[]).filter(function(c){return c.job==='Director';}).map(function(c){return c.name;}).slice(0,2);
@@ -1549,6 +1590,7 @@ function closeOverlays(){
   return false;
 }
 window.addEventListener('popstate',function(){closeOverlays();});
+document.addEventListener('focusin',function(e){ var b=e.target; if(b&&b.classList&&b.classList.contains('lens')&&+b.dataset.lens!==lensState.cur){ clearTimeout(window.__lensT); window.__lensT=setTimeout(function(){ if(document.activeElement===b) showLens(+b.dataset.lens); },250); } });
 window.W2W_BACK=function(){
   if(window.W2W_PRIV&&W2W_PRIV.isOpen()){ W2W_PRIV.close(); var pb=document.getElementById('privBtn'); if(pb) pb.focus(); return true; } // Back closes the privacy panel, never the app
   // whatever is drawn on top answers first — a stale flag on a hidden layer must never eat Back
@@ -1735,6 +1777,7 @@ document.addEventListener('click',function(e){
   if(b.classList.contains('lchip')){ wlpCur=+b.dataset.li||0; renderLists(); var lc=document.querySelector('#wlp .lchip.on'); if(lc) lc.focus(); return; }
   if(b.hasAttribute('data-lk')){ listItemMenu(b.dataset.lk); return; }
   if(b.dataset.more){ var mt=titles[b.dataset.more]; if(mt){ openDetail(mt, !!b.closest('#detail')); } return; }
+  if(b.classList.contains('lens')){ showLens(+b.dataset.lens); return; }
   if(b.id==='likeBtn'&&curDetail){ setLike(curDetail,1); refreshLikeBtns(); return; }
   if(b.id==='dislikeBtn'&&curDetail){ setLike(curDetail,-1); refreshLikeBtns(); return; }
   if(b.classList.contains('rc')){ railMenu(b.dataset.rail, b.dataset.rk); return; }
