@@ -1,13 +1,13 @@
 // Shared "how much live score do I see" settings, used by the Sports tab, Gamecast and the ticker overlay.
 //  w2w.ticker  = 'off' | 'all' | 'mine' | 'props'   bottom-of-screen ticker while watching other apps
-//  w2w.tkSpeed = 'slow' | 'normal' | 'fast'
+//  w2w.tkSpeed = 'slow' | 'normal' | 'medium' | 'fast'
 //  w2w.gcSize  = 's' | 'm' | 'l'                   Gamecast panel size
 //  w2w.gcMulti = 1 | 2 | 4                         games shown at once in Gamecast
 (function(){
   function g(k,d){ try{ var v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }
   function s(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); localStorage.setItem('w2w.settingsRev', String(Date.now())); }catch(e){} }
   var T=[['off','Off'],['all','All games'],['mine','My games tonight'],['props','My games + props']];
-  var SP=[['slow','Slow'],['normal','Normal'],['fast','Fast']];
+  var SP=[['slow','Slow'],['normal','Normal'],['medium','Medium'],['fast','Fast']];
   var SZ=[['s','Small'],['m','Medium'],['l','Full']];
   var MU=[[1,'1 game'],[2,'2 games'],[4,'4 games']];
   function idx(list,v){ for(var i=0;i<list.length;i++) if(list[i][0]===v) return i; return 0; }

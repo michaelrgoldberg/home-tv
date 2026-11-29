@@ -373,7 +373,7 @@ W2W_CFG.then(function(c){var f=document.getElementById('famName'); if(f&&c.famil
   function paintBack(){ var b=document.getElementById('goBack'); if(!b) return; var lab=''; try{ if(window.TV&&TV.lastAppLabel) lab=TV.lastAppLabel()||''; }catch(e){} b.style.display=lab?'':'none'; if(lab) b.textContent='↩ Back to '+lab; }
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) paintBack(); }); setTimeout(paintBack, 600);
   // One speed setting for every ticker (home strip + the bottom ticker over live TV): slow / normal / fast
-  var SPD_ORD=['slow','normal','fast'], SPD_MUL={slow:.55,normal:1,fast:1.8};
+  var SPD_ORD=['slow','normal','medium','fast'], SPD_MUL={slow:.5,normal:1,medium:2,fast:3};
   function tkSpdName(){ try{ var v=JSON.parse(localStorage.getItem('w2w.tkSpeed')); if(SPD_ORD.indexOf(v)>=0) return v; }catch(e){} return 'normal'; }
   var TK_SPEED=SPD_MUL[tkSpdName()];
   function pad(n){return ('0'+n).slice(-2);}

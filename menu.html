@@ -67,6 +67,8 @@
       get:function(){ return !!ov('propsShown'); }, step:function(){ var on=!ov('propsShown'); setNotify('quiet', !on); ov('setPropCard', on); }},
     {k:'gc', name:'Gamecast panel', sub:'Live game card, top-left', kind:'sw',
       get:function(){ return !!ov('gamecastShown'); }, step:function(){ ov('setGamecast', !ov('gamecastShown')); }},
+    {k:'slip', name:'Game slip\u2026', sub:'Your bets in the game you\u2019re watching', kind:'act',
+      get:function(){ var gs=g('w2w.gameSlip',null); return (gs&&gs.gid&&gs.day===slipDay()?esc(gs.name)+' ':'off ')+'\u25b8'; }, step:function(){ openPicker('slip'); }},
     {k:'pick', name:'Choose games…', sub:'Pick which games Gamecast follows', kind:'act',
       get:function(){ var n=(g('w2w.starred',[])||[]).length; return (n?n+' followed ':'')+'▸'; }, step:function(){ openPicker(); }},
     {k:'gcsize', name:'Gamecast size', kind:'cycle',
@@ -93,22 +95,31 @@
     var auto=g('w2w.autoStar',{})||{}; if(i>=0){ a.splice(i,1); auto[gm.id]=1; } else { a.push({lg:gm.lg, id:String(gm.id)}); delete auto[gm.id]; }
     s('w2w.starred',a); s('w2w.autoStar',auto); }
   function etDay(){ return new Date(Date.now()-3*3600e3).toLocaleDateString('en-CA',{timeZone:'America/New_York'}).replace(/-/g,''); }
-  function openPicker(){ pick={loading:true, rows:[]}; psel=0; render();
+  function slipDay(){ return new Date(Date.now()-2*3600e3).toLocaleDateString('en-CA',{timeZone:'America/New_York'}); }
+  function openPicker(mode){ pick={loading:true, rows:[], mode:mode||'star'}; psel=0; render(); var pmode=pick.mode;
     Promise.all(LG.map(function(L){ return fetch('https://site.api.espn.com/apis/site/v2/sports/'+L[0]+'/scoreboard?dates='+etDay()+(L[0].indexOf('college')>=0?'&groups='+(L[0].indexOf('football')>=0?'80':'50'):'')).then(function(r){return r.json();}).then(function(d){ return (d.events||[]).map(function(e){ var c=(e.competitions||[])[0]||{}, t=c.competitors||[], h=t.filter(function(x){return x.homeAway==='home';})[0]||t[0]||{}, a=t.filter(function(x){return x.homeAway==='away';})[0]||t[1]||{}, st=(e.status||{}).type||{};
         return {lg:L[0], lgn:L[1], id:e.id, state:st.state, txt:(a.team||{}).abbreviation+' @ '+(h.team||{}).abbreviation, sc:st.state==='pre'?'':((a.score||'')+'–'+(h.score||'')), when:st.shortDetail||'', date:e.date}; }); }).catch(function(){ return []; }); }))
     .then(function(all){ var rows=[]; all.forEach(function(list){ list=list.filter(function(x){ return x.state!=='post' || isStar(x.id); }); list.sort(function(a,b){ var r={in:0,pre:1,post:2}; return (r[a.state]-r[b.state])||(a.date<b.date?-1:1); }); if(list.length){ rows.push({head:list[0].lgn}); rows=rows.concat(list); } });
-      pick={rows:rows}; psel=rows.findIndex(function(r){return !r.head;}); if(psel<0) psel=0; render(); }); }
+      if(pmode==='slip'){ rows=rows.filter(function(r){ return r.head || r.state!=='post'; }); rows.unshift({off:1, txt:'Off \u2014 back to the normal bet card'}); }
+      pick={rows:rows, mode:pmode}; psel=rows.findIndex(function(r){return !r.head;}); if(psel<0) psel=0;
+      if(pmode==='slip'){ var cur=g('w2w.gameSlip',null); if(cur&&cur.gid){ var ci=rows.findIndex(function(r){ return String(r.id)===String(cur.gid); }); if(ci>=0) psel=ci; } }
+      render(); }); }
+  function chooseSlip(r){ if(r.off){ s('w2w.gameSlip',null); } else { s('w2w.gameSlip',{gid:String(r.id), lg:r.lg, name:r.txt, day:slipDay()}); try{ if(window.OV&&OV.setPropCard) OV.setPropCard(true); }catch(e){} }
+    pick=null; render(); }
   window.MENU_BACK=function(){ if(pick){ pick=null; render(); return true; } return false; };
   function renderPick(){ if(pick.loading){ list.innerHTML='<div class="row"><div class="l">Loading today’s games…</div></div>'; return; }
     if(!pick.rows.length){ list.innerHTML='<div class="row"><div class="l">No games today in these leagues.</div></div>'; return; }
-    list.innerHTML=pick.rows.map(function(r,i){ if(r.head) return '<div class="gh2">'+esc(r.head)+'</div>'; var on=isStar(r.id);
+    list.innerHTML=pick.rows.map(function(r,i){ if(r.head) return '<div class="gh2">'+esc(r.head)+'</div>';
+      if(pick.mode==='slip'){ var cur=g('w2w.gameSlip',null), son=r.off?!(cur&&cur.gid):(cur&&String(cur.gid)===String(r.id));
+        return '<div class="row'+(i===psel?' sel':'')+(son?' on':'')+'"><div class="l">'+esc(r.txt)+(r.sc?' \u00b7 '+esc(r.sc):'')+(r.off?'':'<span>'+(r.state==='in'?'\u25cf LIVE \u00b7 ':'')+esc(r.when)+'</span>')+'</div><div class="val"><span class="star'+(son?' on':'')+'">'+(son?'\u25c9':'\u25cb')+'</span></div></div>'; }
+      var on=isStar(r.id);
       return '<div class="row'+(i===psel?' sel':'')+(on?' on':'')+'"><div class="l">'+esc(r.txt)+(r.sc?' · '+esc(r.sc):'')+'<span>'+(r.state==='in'?'● LIVE · ':'')+esc(r.when)+'</span></div><div class="val"><span class="star'+(on?' on':'')+'">★</span></div></div>'; }).join('');
     var el=list.children[psel]; if(el&&el.scrollIntoView) el.scrollIntoView({block:'nearest'}); }
   function pmove(d){ if(!pick||!pick.rows) return; var n=pick.rows.length, i=psel; for(var k=0;k<n;k++){ i=(i+d+n)%n; if(!pick.rows[i].head){ psel=i; break; } } render(); }
   function esc(t){ return String(t).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c];}); }
   function render(){
-    document.querySelector('h1').firstChild.nodeValue=pick?'Choose games ':'Sports overlays ';
-    document.querySelector('.foot').textContent=pick?'▴▾ move · OK follow / unfollow · Back done':'▴▾ move · ◂▸ or OK change · Back closes';
+    document.querySelector('h1').firstChild.nodeValue=pick?(pick.mode==='slip'?'Game slip ':'Choose games '):'Sports overlays ';
+    document.querySelector('.foot').textContent=pick?(pick.mode==='slip'?'▴▾ move · OK show this game\u2019s bets · Back':'▴▾ move · OK follow / unfollow · Back done'):'▴▾ move · ◂▸ or OK change · Back closes';
     if(pick){ renderPick(); return; }
     list.innerHTML=ITEMS.map(function(it,i){ var v=it.get();
       var val= it.kind==='sw' ? '<span class="sw'+(v?' on':'')+'"></span>' : it.kind==='act' ? '<span class="act">'+esc(v)+'</span>' : '<i>◂</i>'+esc(v)+'<i>▸</i>';
@@ -118,7 +129,7 @@
   function act(d){ var it=ITEMS[sel]; it.step(d||1); setTimeout(render,120); render(); }
   document.addEventListener('keydown',function(e){
     var k=e.key||'', c=e.keyCode;
-    if(pick){ if(k==='ArrowDown'||c===40) pmove(1); else if(k==='ArrowUp'||c===38) pmove(-1); else if((k==='Enter'||c===13||c===23)&&pick.rows&&pick.rows[psel]&&!pick.rows[psel].head){ toggleStar(pick.rows[psel]); render(); } else if(k==='Escape'||k==='Backspace'){ pick=null; render(); } e.preventDefault(); return; }
+    if(pick){ if(k==='ArrowDown'||c===40) pmove(1); else if(k==='ArrowUp'||c===38) pmove(-1); else if((k==='Enter'||c===13||c===23)&&pick.rows&&pick.rows[psel]&&!pick.rows[psel].head){ if(pick.mode==='slip') chooseSlip(pick.rows[psel]); else { toggleStar(pick.rows[psel]); render(); } } else if(k==='Escape'||k==='Backspace'){ pick=null; render(); } e.preventDefault(); return; }
     if(k==='ArrowDown'||c===40){ sel=(sel+1)%ITEMS.length; render(); e.preventDefault(); }
     else if(k==='ArrowUp'||c===38){ sel=(sel-1+ITEMS.length)%ITEMS.length; render(); e.preventDefault(); }
     else if(k==='ArrowRight'||c===39){ if(ITEMS[sel].kind!=='act') act(1); e.preventDefault(); }
