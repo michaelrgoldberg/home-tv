@@ -36,7 +36,7 @@
   var PUSH = {
     // bedroom TV (Nov 15 evening): game night — props visible for the ticker and pop-ups;
     // earnings and wager amounts stay behind the privacy switch
-    bedroom: { rev:'2026-11-29-pp4', set:{ 'w2w.ticker':'props', 'w2w.tkLast':'props', 'w2w.tkStyle':'page', 'w2w.snooze':{}, 'w2w.privacy':{ props:false, calendar:false, earnings:true, money:true }, 'w2w.notify':{ quiet:true, games:false, props:true }, 'w2w.banners':false } },
+    bedroom: { rev:'2026-11-29-cin', set:{ 'w2w.ticker':'props', 'w2w.tkLast':'props', 'w2w.tkStyle':'page', 'w2w.snooze':{}, 'w2w.privacy':{ props:false, calendar:false, earnings:true, money:true }, 'w2w.notify':{ quiet:true, games:false, props:true }, 'w2w.banners':false, 'w2w.starred':[{lg:'football/nfl', id:'401873087'}], 'w2w.gcSize':'s', 'w2w.gcCycle':0, 'w2w.gcMulti':1 } },
     projector: { rev:'2026-11-21-kum', set:{ 'w2w.ticker':'off', 'w2w.snooze':{}, 'w2w.privacy':{ props:false, calendar:true, earnings:true, money:true }, 'w2w.notify':{ quiet:true, games:false, props:true }, 'w2w.banners':false } }
   };
   if(!PUSH[id]) delete PUSH[id];

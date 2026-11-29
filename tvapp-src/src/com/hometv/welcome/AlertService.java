@@ -212,14 +212,14 @@ public class AlertService extends Service {
   SharedPreferences cfg() { return getSharedPreferences("cfg", MODE_PRIVATE); }
   int[] gcDims() { return gcDimsFor(cfg().getString("gcSize", "s")); }
   int[] gcDimsFor(String s) { if ("l".equals(s)) return new int[]{dp(460), dp(468)}; if ("m".equals(s)) return new int[]{dp(270), dp(176)}; return new int[]{dp(232), dp(118)}; }
-  void gcTemp(final String s) { h.post(new Runnable(){ public void run(){ if (gamecast == null) return; try { WindowManager.LayoutParams p = (WindowManager.LayoutParams) gamecast.getLayoutParams(); int[] d = gcDimsFor(s); if (p.width == d[0] && p.height == d[1]) return; p.width = d[0]; p.height = d[1]; wm.updateViewLayout(gamecast, p); } catch (Exception e) {} } }); }
+  void gcTemp(final String s) { h.post(new Runnable(){ public void run(){ if (gamecast == null) return; try { WindowManager.LayoutParams p = (WindowManager.LayoutParams) gamecast.getLayoutParams(); int[] d = gcDimsFor(s); if (p.width == d[0] && p.height == d[1]) return; p.width = d[0]; p.height = d[1]; wm.updateViewLayout(gamecast, p); placePropCard(); } catch (Exception e) {} } }); }
   void setGamecastSize(String s) { cfg().edit().putString("gcSize", s).apply(); h.post(new Runnable(){ public void run(){
-    if (gamecast == null) return; try { WindowManager.LayoutParams p = (WindowManager.LayoutParams) gamecast.getLayoutParams(); int[] d = gcDims(); p.width = d[0]; p.height = d[1]; wm.updateViewLayout(gamecast, p); } catch (Exception e) {} } }); }
+    if (gamecast == null) return; try { WindowManager.LayoutParams p = (WindowManager.LayoutParams) gamecast.getLayoutParams(); int[] d = gcDims(); p.width = d[0]; p.height = d[1]; wm.updateViewLayout(gamecast, p); placePropCard(); } catch (Exception e) {} } }); }
   boolean tickerWanted() { String m = cfg().getString("ticker", "off"); return m.length() > 0 && !"off".equals(m); }
   void setTicker(String m) { cfg().edit().putString("ticker", m).apply(); h.post(new Runnable(){ public void run(){ syncTicker(); } }); }
   void setHomeFront(boolean on) { homeFront = on; if (on) h.postDelayed(new Runnable(){ public void run(){ hideCover(); } }, 400); h.post(new Runnable(){ public void run(){ syncTicker(); } }); }
   int tickerH() { return dp(44); }
-  void syncTicker() { homeFront = MainActivity.resumed; if (tickerWanted() && !homeFront) showTicker(); else hideTicker(); placePropCard(); }
+  void syncTicker() { homeFront = MainActivity.resumed; if (tickerWanted() && !homeFront) showTicker(); else hideTicker(); placeGamecast(); placePropCard(); }
   void showTicker() {
     if (tickerWrap != null) return;
     try {
@@ -452,7 +452,7 @@ public class AlertService extends Service {
       } catch (Exception e) {}
     } }).start();
   }
-  int propY() { return dp(14) + (tickerWrap != null ? tickerH() + dp(4) : 0); }
+  int propY() { int y = dp(14) + (tickerWrap != null ? tickerH() + dp(4) : 0); if (gamecast != null && gcBottom()) { try { y += ((WindowManager.LayoutParams) gamecast.getLayoutParams()).height + dp(6); } catch (Exception e) {} } return y; }
   void placePropCard() { if (propCard == null) return; try { WindowManager.LayoutParams p = (WindowManager.LayoutParams) propCard.getLayoutParams(); if (p.y != propY()) { p.y = propY(); wm.updateViewLayout(propCard, p); } } catch (Exception e) {} }
 
   GradientDrawable bgCard() { GradientDrawable g = new GradientDrawable(); g.setColor(0xF00B1020); g.setCornerRadius(dp(14)); g.setStroke(dp(2), 0xFFFFCC00); return g; }
@@ -607,6 +607,8 @@ public class AlertService extends Service {
     @android.webkit.JavascriptInterface public boolean canJump() { return true; }
     // ----- overlay menu (☰ double-press) -----
     @android.webkit.JavascriptInterface public String seenAt() { return String.valueOf(AlertService.seenAt(AlertService.this)); }
+    @android.webkit.JavascriptInterface public void setGcPos(String pos) { AlertService.this.setGcPos(pos); }
+    @android.webkit.JavascriptInterface public String gcPos() { return cfg().getString("gcPos", "tl"); }
     @android.webkit.JavascriptInterface public void gcTemp(String sz) { AlertService.this.gcTemp(sz); }
     @android.webkit.JavascriptInterface public void closeMenu() { h.post(new Runnable(){ public void run(){ hideMenu(); } }); }
     @android.webkit.JavascriptInterface public String tickerMode() { return cfg().getString("ticker", "off"); }
@@ -662,8 +664,16 @@ public class AlertService extends Service {
 
   // ---------- gamecast panel (focusable, left side): D-pad ◂▸ switches games, OK expands, Back hides ----------
   void toggleGamecast() { if (gamecast != null) hideGamecast(); else showGamecast(); }
-  void showGamecast() {
-    if (gamecast != null) return;
+  boolean gcBottom() { return "bl".equals(cfg().getString("gcPos", "tl")); }
+  int gcY() { return gcBottom() ? dp(14) + (tickerWrap != null ? tickerH() + dp(4) : 0) : dp(20); }
+  void placeGamecast() { if (gamecast == null) return; try { WindowManager.LayoutParams p = (WindowManager.LayoutParams) gamecast.getLayoutParams();
+      int g = Gravity.START | (gcBottom() ? Gravity.BOTTOM : Gravity.TOP); if (p.gravity != g || p.y != gcY()) { p.gravity = g; p.y = gcY(); wm.updateViewLayout(gamecast, p); } } catch (Exception e) {} placePropCard(); }
+  void setGcPos(String pos) { cfg().edit().putString("gcPos", "bl".equals(pos) ? "bl" : "tl").apply(); h.post(new Runnable(){ public void run(){ placeGamecast(); } }); }
+  boolean gcPassive = false;
+  void showGamecast() { showGamecast(false); }
+  // passive: just show it, the remote stays with what you're watching (hold ☰ still gives it the remote)
+  void showGamecast(boolean passive) {
+    if (gamecast != null) { if (!passive) try { gcPassive = false; WindowManager.LayoutParams p = (WindowManager.LayoutParams) gamecast.getLayoutParams(); p.flags &= ~(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL); wm.updateViewLayout(gamecast, p); gamecast.requestFocus(); } catch (Exception e) {} return; }
     String base = baseUrl(); if (base.length() == 0) return;
     try {
       WebView wv = makeWeb(base + "gamecast.html?overlay=1&t=" + (System.currentTimeMillis() / 300000L));
@@ -676,16 +686,16 @@ public class AlertService extends Service {
           return false;
         }
       });
-      WindowManager.LayoutParams p = overlayParams(true);
+      WindowManager.LayoutParams p = overlayParams(!passive); gcPassive = passive;
       p.flags |= WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED;
-      // top-left so it never covers the prop/parlay card that lives bottom-left
-      p.gravity = Gravity.START | Gravity.TOP; p.x = dp(14); p.y = dp(20);
+      // top-left by default; bottom-left sits above the ticker and pushes the bet card up above it
+      p.gravity = Gravity.START | (gcBottom() ? Gravity.BOTTOM : Gravity.TOP); p.x = dp(14); p.y = gcY();
       int[] gd = gcDims(); p.width = gd[0]; p.height = gd[1];
-      gamecast = wv; wm.addView(gamecast, p); wv.requestFocus();
+      gamecast = wv; wm.addView(gamecast, p); if (!passive) wv.requestFocus(); placePropCard();
       android.util.Log.i("HOMETV", "gamecast shown");
     } catch (Exception e) { android.util.Log.e("HOMETV", "gamecast fail", e); gamecast = null; }
   }
-  void hideGamecast() { if (gamecast != null) { try { wm.removeView(gamecast); } catch (Exception e) {} try { gamecast.destroy(); } catch (Exception e) {} gamecast = null; } }
+  void hideGamecast() { if (gamecast != null) { try { wm.removeView(gamecast); } catch (Exception e) {} try { gamecast.destroy(); } catch (Exception e) {} gamecast = null; } placePropCard(); }
 
   WindowManager.LayoutParams overlayParams(boolean focusable) {
     int flags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
@@ -808,7 +818,8 @@ public class AlertService extends Service {
         else if (path.startsWith("/propcard/hide")) h.post(new Runnable(){ public void run(){ hidePropCard(); } });
         else if (path.startsWith("/menu/toggle")) h.post(new Runnable(){ public void run(){ toggleMenu(); } });
         else if (path.startsWith("/gamecast/toggle")) h.post(new Runnable(){ public void run(){ toggleGamecast(); } });
-        else if (path.startsWith("/gamecast/show")) h.post(new Runnable(){ public void run(){ showGamecast(); } });
+        else if (path.startsWith("/gamecast/pos/")) { final String gp = path.substring(14); setGcPos(gp.startsWith("b") ? "bl" : "tl"); }
+        else if (path.startsWith("/gamecast/show")) { final boolean pas = path.contains("passive"); h.post(new Runnable(){ public void run(){ showGamecast(pas); } }); }
         else if (path.startsWith("/gamecast/hide")) h.post(new Runnable(){ public void run(){ hideGamecast(); } });
         else if (path.startsWith("/ticker/pos/")) { boolean top = path.substring(12).startsWith("top");
           getSharedPreferences("cfg", MODE_PRIVATE).edit().putBoolean("tickerTop", top).apply();
