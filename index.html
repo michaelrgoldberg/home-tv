@@ -80,6 +80,19 @@ header{display:flex;align-items:center;gap:1.4vw;padding:1.4vw 2.5vw .6vw}
 #detail .where{margin:1.6vw 0 1vw;font-size:1.3vw}
 #detail .acts{display:flex;gap:1vw;flex-wrap:wrap}
 #detail .btn{font-size:1.4vw;padding:.7vw 1.6vw}
+#detail>div{min-width:0;max-height:100%;overflow-y:auto;scrollbar-width:none}
+#detail .btn.liked{background:#1f6f45;border-color:#2ec47a;color:#fff} #detail .btn.disliked{background:#5a2626;border-color:#e5533c;color:#fff}
+#detail .more{margin-top:1.8vw} #detail .more h4,#rails .rail h4.bl{font-size:1.05vw;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#9fb0d6;margin:0 0 .6vw}
+#detail .more h4 .hint{font-size:.8vw;font-weight:400;letter-spacing:0;text-transform:none;color:#5f6d8a;margin-left:.5vw}
+#detail .mstrip{display:flex;gap:.9vw;overflow-x:auto;padding:.3vw .2vw .5vw;scrollbar-width:none}
+#detail .rc{position:relative;flex:0 0 auto;width:7.6vw;border-radius:.7vw;overflow:hidden;background:#141c33;border:.2vw solid transparent;outline:none;cursor:pointer}
+#detail .rc:focus{border-color:#ffcc00;transform:scale(1.05)}
+#detail .rc img{width:100%;height:11.2vw;object-fit:cover;display:block}
+#detail .rc .noimg{height:11.2vw;display:flex;align-items:center;justify-content:center;padding:.4vw;font-size:.85vw;text-align:center;color:#c7d0e4}
+#detail .rc .cap{font-size:.78vw;padding:.35vw .45vw;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#detail .rc .pl,.rc .sc{position:absolute;top:.4vw;left:.4vw;background:rgba(5,8,20,.78);border-radius:2vw;font-size:.7vw;padding:.1vw .5vw;font-weight:700}
+.rc .sc{left:auto;right:.4vw;color:#f5c518}
+#detail .mempty{color:#5f6d8a;font-size:1vw}
 #picker{position:fixed;inset:0;background:rgba(5,8,18,.9);display:none;align-items:center;justify-content:center;z-index:64}
 #picker.show{display:flex}
 #picker .box{background:var(--panel);padding:2vw;border-radius:1vw;display:flex;flex-wrap:wrap;gap:.8vw;max-width:70vw}
@@ -1056,7 +1069,14 @@ function railCard(e,list){ var img=e.poster?'<img loading="lazy" src="'+IMG+'w34
 function renderRails(){ var r=document.getElementById('rails'); if(!r) return; var w=getWatching(), rec=getRecent(), html='';
   if(w.length) html+='<div class="rail"><h4>▶ Continue watching <span class="hint">press OK for resume / finished / remove</span></h4><div class="strip">'+w.map(function(e){return railCard(e,'watching');}).join('')+'</div></div>';
   if(rec.length) html+='<div class="rail"><h4>🕑 Recently watched <span class="hint">press OK to watch again or remove</span></h4><div class="strip">'+rec.map(function(e){return railCard(e,'recent');}).join('')+'</div></div>';
+  html+=likedRails();
   r.innerHTML=html; }
+function likedRails(){ var L=getLikes(), liked=Object.keys(L).filter(function(k){ return (L[k].v||L[k])===1 && titles[k]; }).sort(function(a,b){ return (L[b].ts||0)-(L[a].ts||0); }).slice(0,2), h='';
+  liked.forEach(function(k){ var keys=recCache[k]||((sget('recs',{})||{})[k]||{}).keys;
+    if(!keys){ recsFor(titles[k]).then(function(){ renderRails(); }); return; }
+    var ks=pickRecs(keys,16).filter(function(x){ return !L[x]; }); if(!ks.length) return;
+    h+='<div class="rail"><h4>👍 Because you liked '+esc(titles[k].title)+'</h4><div class="strip">'+ks.map(function(x){ return moreCard(x).replace('data-more=','data-rail="liked" data-more='); }).join('')+'</div></div>'; });
+  return h; }
 window.renderRails=renderRails;
 // The catalog's Prime links name the old Prime Video app; on these TVs Prime Video is com.amazon.firebat.
 function fixLink(u){ u=String(u||''); if(u.indexOf('com.amazon.amazonvideo.livingroom')<0) return u; return u.replace('watch.amazon.com/watch?','watch.amazon.com/detail?').replace(/package=com\.amazon\.amazonvideo\.livingroom/g,'package=com.amazon.firebat'); }
@@ -1425,7 +1445,45 @@ function drawBars(){
 }
 
 // ---------- detail ----------
-function openDetail(t){
+// Likes (👍 / 👎) and "More like this": TMDB recommendations, kept to titles on your own apps.
+var detailStack=[];
+function getLikes(){ var o=sget('likes',{}); return (o&&typeof o==='object'&&!Array.isArray(o))?o:{}; }
+function likeOf(k){ var v=getLikes()[k]; return v?(v.v||v):0; }
+function setLike(t,v){ var o=getLikes(); if(likeOf(t.k)===v) delete o[t.k]; else o[t.k]={v:v,ts:Date.now(),title:t.title}; sset('likes',o); renderRails(); }
+function likeBtns(t){ var v=likeOf(t.k); return '<button class="btn focusable'+(v===1?' liked':'')+'" id="likeBtn">'+(v===1?'👍 Liked':'👍 Like')+'</button><button class="btn focusable'+(v===-1?' disliked':'')+'" id="dislikeBtn">'+(v===-1?'👎 Not for me':'👎')+'</button>'; }
+function refreshLikeBtns(){ var t=curDetail; if(!t) return; var v=likeOf(t.k), a=$('likeBtn'), b=$('dislikeBtn');
+  if(a){ a.className='btn focusable'+(v===1?' liked':''); a.textContent=v===1?'👍 Liked':'👍 Like'; }
+  if(b){ b.className='btn focusable'+(v===-1?' disliked':''); b.textContent=v===-1?'👎 Not for me':'👎'; }
+  var h=$('moreHint'); if(h&&v===1) h.textContent='saved — these will show on the main page too'; }
+var recCache={};
+function usable(t){ return t && t.svc && t.svc.some(function(s){ return !state.off[s]; }); }
+function recsFor(t){ // -> Promise of catalog keys, best first
+  var mem=recCache[t.k]; if(mem) return Promise.resolve(mem);
+  var stored=sget('recs',{})||{}; if(stored[t.k]&&Date.now()-stored[t.k].ts<7*864e5){ recCache[t.k]=stored[t.k].keys; return Promise.resolve(stored[t.k].keys); }
+  var kind=t.kind==='tv'?'tv':'movie', seen={}, out=[];
+  function add(list,kd){ (list||[]).forEach(function(x){ var k=(x.media_type||kd)+':'+x.id; if(!seen[k]&&titles[k]&&k!==t.k){ seen[k]=1; out.push(k); } }); }
+  var pages=[['/'+kind+'/'+t.id+'/recommendations',1],['/'+kind+'/'+t.id+'/recommendations',2],['/'+kind+'/'+t.id+'/similar',1],['/'+kind+'/'+t.id+'/similar',2]];
+  return Promise.all(pages.map(function(p){ return tmdb(p[0],{page:p[1],language:'en-US'}).then(function(d){ return d.results||[]; }).catch(function(){ return []; }); }))
+    .then(function(rs){ rs.forEach(function(r){ add(r,kind); });
+      if(out.length<8){ // fill from the catalog by shared genres + IMDb
+        var g=t.genres||[]; Object.keys(titles).map(function(k){ var x=titles[k]; if(k===t.k||seen[k]||x.kind!==t.kind) return null;
+          var sh=(x.genres||[]).filter(function(y){ return g.indexOf(y)>=0; }).length; if(sh<2) return null; var im=imdbFor(x); return {k:k, s:sh*2+((im&&im.r)||5)}; })
+          .filter(Boolean).sort(function(a,b){ return b.s-a.s; }).slice(0,16-out.length).forEach(function(x){ out.push(x.k); }); }
+      out=out.slice(0,24); recCache[t.k]=out;
+      try{ var st=sget('recs',{})||{}; st[t.k]={ts:Date.now(),keys:out}; var ks=Object.keys(st); if(ks.length>60){ ks.sort(function(a,b){return st[a].ts-st[b].ts;}).slice(0,ks.length-60).forEach(function(k){ delete st[k]; }); } sset('recs',st); }catch(e){}
+      return out; });
+}
+function moreCard(k){ var t=titles[k]; if(!t) return ''; var img=t.poster?'<img loading="lazy" src="'+IMG+'w342'+t.poster+'" alt="">':t.pimg?'<img loading="lazy" src="'+t.pimg+'" alt="">':'<div class="noimg">'+esc(t.title)+'</div>';
+  var im=imdbFor(t), on=t.svc.filter(function(s){return !state.off[s];});
+  var seen=getRecent().some(function(e){return e.k===k;});
+  return '<div class="rc focusable" tabindex="0" data-more="'+esc(k)+'">'+img+(on[0]?'<div class="pl">'+esc(svcName(on[0]))+'</div>':'')+(im&&im.r!=null?'<div class="sc">'+im.r.toFixed(1)+'</div>':'')+'<div class="cap">'+(seen?'✓ ':'')+esc(t.title)+'</div></div>'; }
+function pickRecs(keys,n){ var L=getLikes(); return keys.filter(function(k){ var v=L[k]; return usable(titles[k]) && !(v&&(v.v||v)===-1); }).slice(0,n); }
+function fillMore(t){ recsFor(t).then(function(keys){ if(curDetail!==t||!$('detail').classList.contains('show')) return;
+    var ks=pickRecs(keys,14), st=$('moreStrip'), h=$('moreHint'); if(!st) return;
+    st.innerHTML=ks.length?ks.map(moreCard).join(''):'<div class="mempty">Nothing similar on your apps right now.</div>';
+    if(h) h.textContent=ks.length?(likeOf(t.k)===1?'saved — these will show on the main page too':'on your apps · 👍 Like this one to see picks like it on the main page'):''; }); }
+function openDetail(t,fromMore,noPush){
+  if(fromMore&&curDetail&&curDetail!==t){ detailStack.push(curDetail.k); if(detailStack.length>8) detailStack.shift(); } else if(!fromMore) detailStack=[];
   curDetail=t;
   var im=imdbFor(t);
   var d=$('detail');
@@ -1439,11 +1497,13 @@ function openDetail(t){
     '<p>'+esc(t.overview)+'</p>'+
     '<div class="line" id="dCast" style="font-size:1.2vw;margin-top:.6vw"></div>'+
     '<div class="where">Included with: <b>'+on.map(svcName).join(', ')+'</b>.'+(on.some(function(s){return t.links&&t.links[s];})?'':' The button opens the app; search for the title there.')+'</div>'+
-    '<div class="acts">'+acts+'<button class="btn focusable" id="saveBtn">'+saveLbl(t)+'</button><button class="btn focusable" data-close="1">Back</button></div></div>';
-  d.classList.add('show');
-  try{history.pushState({d:1},'');}catch(e){}
+    '<div class="acts">'+acts+'<button class="btn focusable" id="saveBtn">'+saveLbl(t)+'</button>'+likeBtns(t)+'<button class="btn focusable" data-close="1">Back</button></div>'+
+    '<div class="more"><h4>More like this<span class="hint" id="moreHint">finding titles on your apps…</span></h4><div class="mstrip" id="moreStrip"></div></div></div>';
+  d.classList.add('show'); d.scrollTop=0; var inner=d.querySelector(':scope>div'); if(inner) inner.scrollTop=0;
+  if(!noPush){ try{history.pushState({d:1},'');}catch(e){} }
   var f=d.querySelector('.focusable'); if(f) f.focus();
   if(t.cast&&t.cast.length) $('dCast').innerHTML='<b>Starring:</b> '+esc(t.cast.join(', '));
+  fillMore(t);
   // extra details: cast, director/creator, runtime, trailer
   tmdb('/'+t.kind+'/'+t.id,{append_to_response:'credits,videos',language:'en-US'}).then(function(x){
     if(!$('detail').classList.contains('show')) return;
@@ -1479,7 +1539,9 @@ function closeOverlays(){
     if(histOpen()||listsOpen()){ var fr=document.querySelector((histOpen()?'#whp':'#wlp')+' .hrow')||document.querySelector('#wlp .lchip'); if(fr) fr.focus(); return; }
     if(lastCard){ var el=$('grid').querySelector('[data-k="'+lastCard+'"]'); if(el) el.focus(); } }
   if($('picker').classList.contains('show')){ $('picker').classList.remove('show'); backFocus(); return true; }
-  if($('detail').classList.contains('show')){ $('detail').classList.remove('show'); backFocus(); return true; }
+  if($('detail').classList.contains('show')){ $('detail').classList.remove('show');
+    if(detailStack.length){ var pk=detailStack.pop(), pt=titles[pk]; if(pt){ var keep=detailStack.slice(); curDetail=null; openDetail(pt,false,true); detailStack=keep; return true; } }
+    backFocus(); return true; }
   if(histOpen()){ closeHist(); return true; }
   if(listsOpen()){ closeLists(); return true; }
   if(window.W2W_SLEEP&&W2W_SLEEP.isOpen()){ W2W_SLEEP.close(); return true; }
@@ -1672,6 +1734,9 @@ document.addEventListener('click',function(e){
         renderLists(); var f=document.querySelector('#wlp .lchip'); if(f) f.focus(); },'Delete this list?'); })(); return; }
   if(b.classList.contains('lchip')){ wlpCur=+b.dataset.li||0; renderLists(); var lc=document.querySelector('#wlp .lchip.on'); if(lc) lc.focus(); return; }
   if(b.hasAttribute('data-lk')){ listItemMenu(b.dataset.lk); return; }
+  if(b.dataset.more){ var mt=titles[b.dataset.more]; if(mt){ openDetail(mt, !!b.closest('#detail')); } return; }
+  if(b.id==='likeBtn'&&curDetail){ setLike(curDetail,1); refreshLikeBtns(); return; }
+  if(b.id==='dislikeBtn'&&curDetail){ setLike(curDetail,-1); refreshLikeBtns(); return; }
   if(b.classList.contains('rc')){ railMenu(b.dataset.rail, b.dataset.rk); return; }
   if(b.classList.contains('card')){var t=titles[b.dataset.k]; lastCard=b.dataset.k; if(t) openDetail(t); return;}
   if(b.dataset.close){history.back(); return;}
