@@ -1476,7 +1476,7 @@ function recsFor(t){ // -> Promise of catalog keys, best first
 function moreCard(k){ var t=titles[k]; if(!t) return ''; var img=t.poster?'<img loading="lazy" src="'+IMG+'w342'+t.poster+'" alt="">':t.pimg?'<img loading="lazy" src="'+t.pimg+'" alt="">':'<div class="noimg">'+esc(t.title)+'</div>';
   var im=imdbFor(t), on=t.svc.filter(function(s){return !state.off[s];});
   var seen=getRecent().some(function(e){return e.k===k;});
-  return '<div class="rc focusable" tabindex="0" data-more="'+esc(k)+'">'+img+(on[0]?'<div class="pl">'+esc(svcName(on[0]))+'</div>':'')+(im&&im.r!=null?'<div class="sc">'+im.r.toFixed(1)+'</div>':'')+'<div class="cap">'+(seen?'✓ ':'')+esc(t.title)+'</div></div>'; }
+  return '<div class="rc focusable" tabindex="0" data-more="'+esc(k)+'">'+img+(on[0]?'<div class="pl">'+esc(({'YouTube TV':'YTTV','Prime Video':'Prime','YouTube':'YT'})[svcName(on[0])]||svcName(on[0]))+'</div>':'')+(im&&im.r!=null?'<div class="sc">'+im.r.toFixed(1)+'</div>':'')+'<div class="cap">'+(seen?'✓ ':'')+esc(t.title)+'</div></div>'; }
 function pickRecs(keys,n){ var L=getLikes(); return keys.filter(function(k){ var v=L[k]; return usable(titles[k]) && !(v&&(v.v||v)===-1); }).slice(0,n); }
 function fillMore(t){ recsFor(t).then(function(keys){ if(curDetail!==t||!$('detail').classList.contains('show')) return;
     var ks=pickRecs(keys,14), st=$('moreStrip'), h=$('moreHint'); if(!st) return;
