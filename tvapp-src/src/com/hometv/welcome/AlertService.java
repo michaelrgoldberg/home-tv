@@ -73,9 +73,13 @@ public class AlertService extends Service {
 
   @Override public IBinder onBind(Intent i) { return null; }
 
+  boolean autoCardPosted = false;
   @Override public int onStartCommand(Intent i, int flags, int id) { self = this;
     cur = this;
     wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+    // Bet pop-ups live in the prop-card overlay, so it has to exist even when nothing opened it.
+    // In quiet mode the page keeps the card itself hidden and only pops up. Off only if turned off in ☰☰.
+    if (!autoCardPosted) { autoCardPosted = true; h.postDelayed(new Runnable(){ public void run(){ if (propCard == null && cfg().getBoolean("propcard", true)) showPropCard(); } }, 8000); }
     Notification note;
     if (Build.VERSION.SDK_INT >= 26) {
       NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
@@ -574,7 +578,7 @@ public class AlertService extends Service {
     @android.webkit.JavascriptInterface public boolean tickerTop() { return cfg().getBoolean("tickerTop", false); }
     @android.webkit.JavascriptInterface public void setTickerTop(final boolean top) { cfg().edit().putBoolean("tickerTop", top).apply(); h.post(new Runnable(){ public void run(){ if (ticker != null) { hideTicker(); showTicker(); } } }); }
     @android.webkit.JavascriptInterface public void setGamecast(final boolean on) { h.post(new Runnable(){ public void run(){ if (on) { if (gamecast == null) showGamecast(); } else hideGamecast(); } }); }
-    @android.webkit.JavascriptInterface public void setPropCard(final boolean on) { h.post(new Runnable(){ public void run(){ if (on) { if (propCard == null) showPropCard(); } else hidePropCard(); } }); }
+    @android.webkit.JavascriptInterface public void setPropCard(final boolean on) { cfg().edit().putBoolean("propcard", on).apply(); h.post(new Runnable(){ public void run(){ if (on) { if (propCard == null) showPropCard(); } else hidePropCard(); } }); }
     @android.webkit.JavascriptInterface public void cardTakeRemote() { h.post(new Runnable(){ public void run(){ hideMenu(); if (propCard == null) showPropCard(); focusPropCard(); } }); }
     @android.webkit.JavascriptInterface public boolean isMuted() { return muted(); }
     @android.webkit.JavascriptInterface public void setMuted(final boolean on) { muteUntil = on ? System.currentTimeMillis() + 60 * 60000L : 0; if (on) h.post(new Runnable(){ public void run(){ clearBug(); dismissCard(); } }); }
