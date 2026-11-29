@@ -8,7 +8,7 @@
   function s(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); localStorage.setItem('w2w.settingsRev', String(Date.now())); }catch(e){} }
   var T=[['off','Off'],['all','All games'],['mine','My games tonight'],['props','My games + props']];
   var SP=[['slow','Slow'],['normal','Normal'],['fast','Fast']];
-  var SZ=[['s','Small'],['m','Medium'],['l','Large']];
+  var SZ=[['s','Small'],['m','Medium'],['l','Full']];
   var MU=[[1,'1 game'],[2,'2 games'],[4,'4 games']];
   function idx(list,v){ for(var i=0;i<list.length;i++) if(list[i][0]===v) return i; return 0; }
   function nat(fn,arg){ var ok=false; ['OV','TV'].forEach(function(o){ try{ if(window[o]&&window[o][fn]){ window[o][fn](arg); ok=true; } }catch(e){} }); return ok; }
@@ -19,7 +19,7 @@
     speed:function(){ return g('w2w.tkSpeed','normal'); },
     speedLabel:function(){ return SP[idx(SP,V.speed())][1]; },
     cycleSpeed:function(){ var v=SP[(idx(SP,V.speed())+1)%SP.length][0]; s('w2w.tkSpeed',v); return v; },
-    size:function(){ return g('w2w.gcSize','m'); },
+    size:function(){ return g('w2w.gcSize','s'); },
     sizeLabel:function(){ return SZ[idx(SZ,V.size())][1]; },
     cycleSize:function(){ var v=SZ[(idx(SZ,V.size())+1)%SZ.length][0]; s('w2w.gcSize',v); nat('setGamecastSize',v); return v; },
     multi:function(){ var v=+g('w2w.gcMulti',1); return (v===2||v===4)?v:1; },
