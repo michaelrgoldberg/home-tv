@@ -57,6 +57,8 @@
       step:function(d){ var cur=tkMode()==='off'?lastMode():tkMode(), L=TK.slice(1), i=L.map(function(t){return t[0];}).indexOf(cur); var n=L[(i+d+L.length)%L.length][0]; s('w2w.tkLast',n); if(tkMode()!=='off'){ s('w2w.ticker',n); ov('setTicker',n); } }},
     {k:'tkpos', name:'Ticker position', sub:'Top keeps the game’s own score bar clear', kind:'cycle',
       get:function(){ return ov('tickerTop')?'Top':'Bottom'; }, step:function(){ ov('setTickerTop', !ov('tickerTop')); }},
+    {k:'tkmotion', name:'Ticker motion', sub:'Flip is easiest on the TV', kind:'cycle',
+      get:function(){ return (g('w2w.tkStyle',null)||'page')==='scroll'?'Scroll':'Flip'; }, step:function(){ s('w2w.tkStyle', (g('w2w.tkStyle',null)||'page')==='scroll'?'page':'scroll'); }},
     {k:'tkspeed', name:'Ticker speed', kind:'cycle',
       get:function(){ return window.W2W_VIEW?W2W_VIEW.speedLabel():'Normal'; }, step:function(){ if(window.W2W_VIEW) W2W_VIEW.cycleSpeed(); }},
     {k:'props', name:'Prop pop-ups', sub:'Every stat change on your bets', kind:'sw',

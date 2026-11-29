@@ -234,7 +234,8 @@
 'use strict';
 var ESPN='https://site.web.api.espn.com/apis/site/v2/sports/';
 var CORNER=/[?&]corner/.test(location.search); // compact mode for the floating overlay
-var TICKER=/[?&]ticker/.test(location.search); // full-width bottom ticker overlay
+var TICKER=/[?&]ticker/.test(location.search); // full-width bottom ticker overlay (old: a page of its own)
+var tkNativeOn=false, cardOff=/[?&]nocard/.test(location.search); // light mode: the bet-card page also feeds the native ticker
 function $(id){return document.getElementById(id);}
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
 function lsGet(k,d){ try{ var v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }
@@ -633,8 +634,9 @@ function render(){
   var el=$('pp');
   if(privProps()){ el.innerHTML=CORNER?'':'<div class="msg">🔒 Props are hidden by Privacy.<br><span style="font-size:.85em">Welcome screen → 🔒 Privacy (top-right) to show them again.</span></div>'; return; }
   if(CORNER){
+    if(tkNativeOn) try{ renderTicker(); }catch(e){}
     var gsl=gameSlip(); if(gsl){ var oldSc=el.querySelector('.scroll'), keep=oldSc?oldSc.scrollTop:0; el.innerHTML='<div class="scroll gsc">'+gameSlipHTML(gsl)+'</div>'; var nsc=el.querySelector('.scroll'); if(nsc) nsc.scrollTop=keep; gslipAuto(); return; }
-    if(isQuiet()){ el.innerHTML=''; return; }
+    if(isQuiet() || cardOff){ el.innerHTML=''; return; }
     var items=cornerItems(); if(!items.length){ el.innerHTML=''; return; }
     var vc=visCount(); if(rotI>=items.length) rotI=0;
     var shown=[]; for(var i=0;i<vc && i<items.length;i++){ shown.push(items[(rotI+i)%items.length]); }
@@ -853,7 +855,7 @@ window.addEventListener('storage', function(e){ if(!e.key || /^w2w\.(notify|prop
 window.W2W_BACK=function(){ if(CORNER) return false; try{ history.back(); }catch(e){ location.href='./'; } return true; };
 function reloadAll(){ return loadProps().then(function(d){ d=pruneOld(d); props=d.props||[]; parlays=d.parlays||[]; poll(); }); }
 setInterval(function(){ var before=props.length+parlays.length; var d=pruneOld({props:props,parlays:parlays}); if(d.props.length+d.parlays.length!==before){ props=d.props; parlays=d.parlays; render(); } }, 60000); // 2 AM roll-over
-window.PROPS={ reload:reloadAll, history:showHistory, next:function(){}, prev:function(){}, summon:function(){ summonUntil=Date.now()+25000; render(); setTimeout(render, 25500); },
+window.PROPS={ hideCard:function(){ cardOff=true; render(); }, showCard:function(){ cardOff=false; render(); }, reload:reloadAll, history:showHistory, next:function(){}, prev:function(){}, summon:function(){ summonUntil=Date.now()+25000; render(); setTimeout(render, 25500); },
   focus:function(on){ focused=!!on; document.body.classList.toggle('focused',focused); if(!focused) setTimeout(pumpRise, 400); if(focused){ summonUntil=Date.now()+600000; } else { openId=null; summonUntil=Date.now()+25000; setTimeout(render,25500); } render(); } };
 
 if(CORNER){ document.body.classList.add('corner'); summonUntil=Date.now()+25000; setTimeout(render, 25500); // opening the card is itself a summons
@@ -979,7 +981,7 @@ function tkNativeSend(html){
       }
       else items.push(chip(el,0));
     });
-    OV.setTickerItems(JSON.stringify({speed:tkPx(), items:items}));
+    OV.setTickerItems(JSON.stringify({speed:tkPx(), style:(tkStyle()==='page'?'flip':'scroll'), items:items}));
   }catch(e){}
 }
 function tkApply(html, sig){
@@ -1008,6 +1010,11 @@ function tkBoot(){ document.body.classList.add('ticker'); renderTicker();
   tkStep(); tkLoad(); }
 // boot: sync followed games (tell-Claude-to-track + prop/parlay games), then load
 if(TICKER) tkBoot();
+// light mode: one page does pop-ups, the bet card and the ticker's numbers
+window.TK_NATIVE=function(){ if(!CORNER || !(window.OV&&OV.setTickerItems)) return; if(!tkNativeOn){ tkNativeOn=true;
+    window.addEventListener('storage',function(e){ if(!e.key || /^w2w\.(ticker|tkSpeed|tkStyle|starred|privacy|settingsRev|followGames)$/.test(e.key)){ tkSig=''; tkLoad(); } }); }
+  tkSig=''; tkLoad(); };
+if(CORNER) try{ if(window.OV&&OV.tickerMode&&OV.tickerMode()&&OV.tickerMode()!=='off') TK_NATIVE(); }catch(e){}
 function boot(){ var p=(window.W2W_FOLLOW?W2W_FOLLOW.sync():Promise.resolve()); return p.catch(function(){}).then(reloadAll).then(function(){ clearTimeout(gPollT); pollGames(); }); }
 boot();
 setInterval(function(){ if(window.W2W_FOLLOW) W2W_FOLLOW.sync().then(function(r){ if(r&&r.added){ clearTimeout(gPollT); pollGames(); } }); }, 5*60*1000);

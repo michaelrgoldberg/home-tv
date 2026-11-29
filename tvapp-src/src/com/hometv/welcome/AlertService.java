@@ -59,7 +59,7 @@ public class AlertService extends Service {
   // chips over OV.setTickerItems; we draw them in real views and slide them on the GPU, which
   // stays smooth where a WebView CSS crawl judders (Hisense panel over 4K video).
   FrameLayout tickerWrap; LinearLayout tickerStrip; FrameLayout tickerClip;
-  volatile int tickerSpeed = 24; float tickerX = 0; long tickerLastT = 0; int tickerCopyW = 0; int tickerFrame = 0; String tickerSig = null, tickerLastJson = null;
+  volatile int tickerSpeed = 24; volatile boolean tickerFlip = false; Runnable flipRun; float tickerX = 0; long tickerLastT = 0; int tickerCopyW = 0; int tickerFrame = 0; String tickerSig = null, tickerLastJson = null;
   android.view.Choreographer.FrameCallback tickerCb;
   final java.util.HashMap<String, Bitmap> faceCache = new java.util.HashMap<String, Bitmap>();
   // Big-moment "jump": a short banner over whatever's playing; one tap of MENU switches to that game's app.
@@ -214,21 +214,18 @@ public class AlertService extends Service {
   int tickerH() { return dp(44); }
   void syncTicker() { homeFront = MainActivity.resumed; if (tickerWanted() && !homeFront) showTicker(); else hideTicker(); placePropCard(); }
   void showTicker() {
-    if (ticker != null) return;
-    String base = baseUrl(); if (base.length() == 0) return;
+    if (tickerWrap != null) return;
     try {
-      WebView wv = makeWeb(base + "props.html?ticker=1&t=" + (System.currentTimeMillis() / 300000L));
-      wv.addJavascriptInterface(new OverlayBridge(), "OV");
-      wv.setFocusable(false);
+      // Light mode: no web page of its own. The bet-card page (already running for pop-ups) works out
+      // the chips and hands them over, so the TV fetches and decrypts everything once, not twice.
+      if (propCard == null) showPropCard();
       FrameLayout wrap = new FrameLayout(this);
-      wrap.addView(wv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
       // native strip (hidden until the page hands us chips; the WebView stays as fallback)
       boolean top = getSharedPreferences("cfg", MODE_PRIVATE).getBoolean("tickerTop", false); // top keeps the broadcast's own score bar visible
       LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setVisibility(View.GONE);
       View line = new View(this); line.setBackgroundColor(0xCCFFCC00);
       tickerClip = new FrameLayout(this); tickerClip.setBackgroundColor(0xC00A101F); tickerClip.setClipChildren(true);
       tickerStrip = new LinearLayout(this); tickerStrip.setOrientation(LinearLayout.HORIZONTAL); tickerStrip.setGravity(Gravity.CENTER_VERTICAL);
-      tickerStrip.setLayerType(View.LAYER_TYPE_HARDWARE, null);
       tickerClip.addView(tickerStrip, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
       if (top) { // strip first, gold line underneath it
         col.addView(tickerClip, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(30)));
@@ -243,8 +240,9 @@ public class AlertService extends Service {
       p.flags |= WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
       p.gravity = (top ? Gravity.TOP : Gravity.BOTTOM) | Gravity.START; p.x = 0; p.y = 0;
       p.width = ViewGroup.LayoutParams.MATCH_PARENT; p.height = tickerH();
-      ticker = wv; tickerWrap = wrap; wm.addView(tickerWrap, p);
-    } catch (Exception e) { android.util.Log.e("HOMETV", "ticker fail", e); ticker = null; tickerWrap = null; tickerStrip = null; tickerClip = null; }
+      tickerWrap = wrap; wm.addView(tickerWrap, p);
+      if (propCard != null) try { propCard.evaluateJavascript("window.TK_NATIVE&&TK_NATIVE()", null); } catch (Exception e) {}
+    } catch (Exception e) { android.util.Log.e("HOMETV", "ticker fail", e); tickerWrap = null; tickerStrip = null; tickerClip = null; }
   }
   void hideTicker() {
     tickerAnimStop();
@@ -253,7 +251,24 @@ public class AlertService extends Service {
     ticker = null; tickerWrap = null; tickerStrip = null; tickerClip = null; tickerCopyW = 0; tickerX = 0; tickerSig = null; tickerLastJson = null;
   }
   // ----- native ticker drawing -----
+  // Flip mode: show one screenful, hold, fade to the next. The TV draws a few frames every few seconds
+  // instead of 60 a second, so it looks clean even when YouTube TV has the box maxed out.
+  void flipStart() { if (flipRun != null) return; flipRun = new Runnable(){ public void run(){
+      if (flipRun != this || tickerStrip == null || tickerClip == null) return;
+      final int lane = tickerClip.getWidth() > 0 ? tickerClip.getWidth() : getResources().getDisplayMetrics().widthPixels;
+      int cur = (int) -tickerX, next = 0, x = 0, lim = tickerCopyW;
+      for (int i = 0; i < tickerStrip.getChildCount(); i++) { View c = tickerStrip.getChildAt(i);
+        ViewGroup.MarginLayoutParams mp = (ViewGroup.MarginLayoutParams) c.getLayoutParams(); int w = c.getMeasuredWidth() + mp.leftMargin + mp.rightMargin;
+        if (x >= lim) { next = 0; break; }
+        if (x > cur && x + w > cur + lane) { next = x; break; } x += w; }
+      final int target = next;
+      tickerStrip.animate().alpha(0f).setDuration(180).withEndAction(new Runnable(){ public void run(){
+        if (tickerStrip == null) return; tickerX = -target; tickerStrip.setTranslationX(tickerX); tickerStrip.animate().alpha(1f).setDuration(220).start(); } }).start();
+      h.postDelayed(this, Math.max(3500, Math.min(9000, 6000 * 30 / Math.max(10, tickerSpeed)))); } };
+    h.postDelayed(flipRun, 5000); }
   void tickerAnimStart() {
+    if (tickerFlip) { tickerCb = null; flipStart(); return; }
+    flipRun = null; if (tickerStrip != null) tickerStrip.setAlpha(1f);
     if (tickerCb != null) return; tickerLastT = 0;
     tickerCb = new android.view.Choreographer.FrameCallback() { public void doFrame(long t) {
       if (tickerStrip == null || tickerCb == null) return;
@@ -276,12 +291,12 @@ public class AlertService extends Service {
     } };
     android.view.Choreographer.getInstance().postFrameCallback(tickerCb);
   }
-  void tickerAnimStop() { tickerCb = null; }
+  void tickerAnimStop() { tickerCb = null; flipRun = null; }
   void tickerApply(String json) {
     if (tickerStrip == null || tickerClip == null) return;
     try {
       JSONObject o = new JSONObject(json);
-      tickerSpeed = Math.max(6, o.optInt("speed", 24));
+      tickerSpeed = Math.max(6, o.optInt("speed", 24)); boolean wasFlip = tickerFlip; tickerFlip = "flip".equals(o.optString("style", "")); if (wasFlip != tickerFlip) tickerAnimStop();
       JSONArray a = o.getJSONArray("items");
       int real = 0; for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).optString("t", "").trim().length() > 0) real++;
       android.util.Log.i("HOMETV", "tickerApply items=" + a.length() + " real=" + real + " x=" + (int) tickerX + " copyW=" + tickerCopyW);
@@ -409,17 +424,28 @@ public class AlertService extends Service {
     lp.leftMargin = dp(3); lp.rightMargin = dp(3);
     tickerStrip.addView(chip, lp);
   }
+  // Pictures are fetched once, then shrunk to about the size they're drawn at: a full ESPN headshot
+  // is ~350px and 80 of them at full size ate memory the TV doesn't have.
+  Bitmap smallBitmap(String url, int px) throws Exception {
+    java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream(); InputStream is = new URL(url).openStream();
+    byte[] buf = new byte[16384]; int n; while ((n = is.read(buf)) > 0) bo.write(buf, 0, n); is.close(); byte[] b = bo.toByteArray();
+    BitmapFactory.Options o = new BitmapFactory.Options(); o.inJustDecodeBounds = true; BitmapFactory.decodeByteArray(b, 0, b.length, o);
+    int ss = 1; while (Math.max(o.outWidth, o.outHeight) / (ss * 2) >= px) ss *= 2;
+    BitmapFactory.Options o2 = new BitmapFactory.Options(); o2.inSampleSize = ss; Bitmap bm = BitmapFactory.decodeByteArray(b, 0, b.length, o2);
+    if (bm == null) return null; int big = Math.max(bm.getWidth(), bm.getHeight());
+    if (big > px * 1.4f) { float k = px / (float) big; Bitmap sm = Bitmap.createScaledBitmap(bm, Math.max(1, Math.round(bm.getWidth() * k)), Math.max(1, Math.round(bm.getHeight() * k)), true); if (sm != bm) bm.recycle(); bm = sm; }
+    return bm; }
   void loadFace(final ImageView iv, final String url) {
     Bitmap c; synchronized (faceCache) { c = faceCache.get(url); }
     if (c != null) { iv.setImageBitmap(c); return; }
     new Thread(new Runnable() { public void run() {
-      try { InputStream is = new URL(url).openStream(); final Bitmap bm = BitmapFactory.decodeStream(is); is.close();
+      try { final Bitmap bm = smallBitmap(url, dp(36));
         if (bm != null) { synchronized (faceCache) { if (faceCache.size() > 60) faceCache.clear(); faceCache.put(url, bm); }
           h.post(new Runnable(){ public void run(){ iv.setImageBitmap(bm); } }); }
       } catch (Exception e) {}
     } }).start();
   }
-  int propY() { return dp(14) + (ticker != null ? tickerH() + dp(4) : 0); }
+  int propY() { return dp(14) + (tickerWrap != null ? tickerH() + dp(4) : 0); }
   void placePropCard() { if (propCard == null) return; try { WindowManager.LayoutParams p = (WindowManager.LayoutParams) propCard.getLayoutParams(); if (p.y != propY()) { p.y = propY(); wm.updateViewLayout(propCard, p); } } catch (Exception e) {} }
 
   GradientDrawable bgCard() { GradientDrawable g = new GradientDrawable(); g.setColor(0xF00B1020); g.setCornerRadius(dp(14)); g.setStroke(dp(2), 0xFFFFCC00); return g; }
@@ -427,7 +453,7 @@ public class AlertService extends Service {
   void loadLogo(final ImageView iv, final String url) {
     if (url == null || url.length() == 0) { iv.setVisibility(View.GONE); return; }
     new Thread(new Runnable() { public void run() {
-      try { InputStream is = new URL(url).openStream(); final Bitmap bm = BitmapFactory.decodeStream(is); is.close();
+      try { final Bitmap bm = smallBitmap(url, dp(48));
         if (bm != null) h.post(new Runnable(){ public void run(){ iv.setImageBitmap(bm); } }); } catch (Exception e) {}
     } }).start();
   }
@@ -522,7 +548,7 @@ public class AlertService extends Service {
   void focusPropCard() { setPropFocusable(true); }
   void releasePropCard() { setPropFocusable(false); if (gamecast != null) { try { WindowManager.LayoutParams p = (WindowManager.LayoutParams) gamecast.getLayoutParams(); wm.updateViewLayout(gamecast, p); gamecast.requestFocus(); } catch (Exception e) {} } }
   void showPropCard() {
-    if (propCard != null) return;
+    if (propCard != null) { if (cfg().getBoolean("propcard", true)) try { propCard.evaluateJavascript("window.PROPS&&PROPS.showCard&&PROPS.showCard()", null); } catch (Exception e) {} return; }
     String base = baseUrl(); if (base.length() == 0) return;
     try {
       WebView wv = new WebView(this);
@@ -533,7 +559,7 @@ public class AlertService extends Service {
       wv.setWebViewClient(new WebViewClient());
       wv.setWebChromeClient(new android.webkit.WebChromeClient(){ @Override public boolean onConsoleMessage(android.webkit.ConsoleMessage m){ android.util.Log.i("HOMETV", "js["+m.lineNumber()+"] "+m.message()); return true; } });
 
-      wv.loadUrl(base + "props.html?corner=1&t=" + (System.currentTimeMillis() / 300000L));
+      wv.loadUrl(base + "props.html?corner=1" + (cfg().getBoolean("propcard", true) ? "" : "&nocard=1") + "&t=" + (System.currentTimeMillis() / 300000L));
       wv.addJavascriptInterface(new OverlayBridge(), "OV");
       wv.setOnKeyListener(new android.view.View.OnKeyListener() {
         public boolean onKey(android.view.View v, int code, KeyEvent ev) {
@@ -553,7 +579,8 @@ public class AlertService extends Service {
       try { propCard.evaluateJavascript("window.PROPS&&PROPS.summon&&PROPS.summon()", null); } catch (Exception e) {}
     } catch (Exception e) { android.util.Log.e("HOMETV", "propcard fail", e); propCard = null; }
   }
-  void hidePropCard() { propFocused = false; if (propCard != null) { try { wm.removeView(propCard); } catch (Exception e) {} try { propCard.destroy(); } catch (Exception e) {} propCard = null; } }
+  void hidePropCard() { propFocused = false; if (tickerWrap != null && propCard != null) { try { propCard.evaluateJavascript("window.PROPS&&PROPS.hideCard&&PROPS.hideCard()", null); } catch (Exception e) {} return; }
+    if (propCard != null) { try { wm.removeView(propCard); } catch (Exception e) {} try { propCard.destroy(); } catch (Exception e) {} propCard = null; } }
 
   volatile boolean gcHandoffOk = true;   // gamecast page says whether ▾ should hand off (false while expanded / in settings)
   class OverlayBridge {
@@ -576,7 +603,7 @@ public class AlertService extends Service {
     @android.webkit.JavascriptInterface public void closeMenu() { h.post(new Runnable(){ public void run(){ hideMenu(); } }); }
     @android.webkit.JavascriptInterface public String tickerMode() { return cfg().getString("ticker", "off"); }
     @android.webkit.JavascriptInterface public boolean tickerTop() { return cfg().getBoolean("tickerTop", false); }
-    @android.webkit.JavascriptInterface public void setTickerTop(final boolean top) { cfg().edit().putBoolean("tickerTop", top).apply(); h.post(new Runnable(){ public void run(){ if (ticker != null) { hideTicker(); showTicker(); } } }); }
+    @android.webkit.JavascriptInterface public void setTickerTop(final boolean top) { cfg().edit().putBoolean("tickerTop", top).apply(); h.post(new Runnable(){ public void run(){ if (tickerWrap != null) { hideTicker(); showTicker(); } } }); }
     @android.webkit.JavascriptInterface public void setGamecast(final boolean on) { h.post(new Runnable(){ public void run(){ if (on) { if (gamecast == null) showGamecast(); } else hideGamecast(); } }); }
     @android.webkit.JavascriptInterface public void setPropCard(final boolean on) { cfg().edit().putBoolean("propcard", on).apply(); h.post(new Runnable(){ public void run(){ if (on) { if (propCard == null) showPropCard(); } else hidePropCard(); } }); }
     @android.webkit.JavascriptInterface public void cardTakeRemote() { h.post(new Runnable(){ public void run(){ hideMenu(); if (propCard == null) showPropCard(); focusPropCard(); } }); }
@@ -777,7 +804,7 @@ public class AlertService extends Service {
         else if (path.startsWith("/gamecast/hide")) h.post(new Runnable(){ public void run(){ hideGamecast(); } });
         else if (path.startsWith("/ticker/pos/")) { boolean top = path.substring(12).startsWith("top");
           getSharedPreferences("cfg", MODE_PRIVATE).edit().putBoolean("tickerTop", top).apply();
-          h.post(new Runnable(){ public void run(){ if (ticker != null) { hideTicker(); showTicker(); } } }); }
+          h.post(new Runnable(){ public void run(){ if (tickerWrap != null) { hideTicker(); showTicker(); } } }); }
         else if (path.startsWith("/ticker/")) { final String m = path.substring(8).replaceAll("[^a-z]", ""); setTicker(m.length() > 0 ? m : "off"); }
         else if (path.startsWith("/jump/clear")) hideJump();
         else if (path.startsWith("/jump")) { try { JSONObject o = new JSONObject(b); showJump(o.optString("title"), o.optString("uri")); } catch (Exception e) {} }
