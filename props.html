@@ -1014,7 +1014,8 @@ if(TICKER) tkBoot();
 window.TK_NATIVE=function(){ if(!CORNER || !(window.OV&&OV.setTickerItems)) return; if(!tkNativeOn){ tkNativeOn=true;
     window.addEventListener('storage',function(e){ if(!e.key || /^w2w\.(ticker|tkSpeed|tkStyle|starred|privacy|settingsRev|followGames)$/.test(e.key)){ tkSig=''; tkLoad(); } }); }
   tkSig=''; tkLoad(); };
-if(CORNER) try{ if(window.OV&&OV.tickerMode&&OV.tickerMode()&&OV.tickerMode()!=='off') TK_NATIVE(); }catch(e){}
+function tkNativeCheck(){ try{ if(CORNER && !tkNativeOn && window.OV&&OV.tickerMode&&OV.tickerMode()&&OV.tickerMode()!=='off') TK_NATIVE(); }catch(e){} }
+tkNativeCheck(); setInterval(tkNativeCheck, 30000);
 function boot(){ var p=(window.W2W_FOLLOW?W2W_FOLLOW.sync():Promise.resolve()); return p.catch(function(){}).then(reloadAll).then(function(){ clearTimeout(gPollT); pollGames(); }); }
 boot();
 setInterval(function(){ if(window.W2W_FOLLOW) W2W_FOLLOW.sync().then(function(r){ if(r&&r.added){ clearTimeout(gPollT); pollGames(); } }); }, 5*60*1000);

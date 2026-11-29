@@ -36,7 +36,7 @@
   var PUSH = {
     // bedroom TV (Nov 15 evening): game night — props visible for the ticker and pop-ups;
     // earnings and wager amounts stay behind the privacy switch
-    bedroom: { rev:'2026-11-29-pp3', set:{ 'w2w.ticker':'props', 'w2w.tkLast':'props', 'w2w.snooze':{}, 'w2w.privacy':{ props:false, calendar:false, earnings:true, money:true }, 'w2w.notify':{ quiet:true, games:false, props:true }, 'w2w.banners':false } },
+    bedroom: { rev:'2026-11-29-pp4', set:{ 'w2w.ticker':'props', 'w2w.tkLast':'props', 'w2w.tkStyle':'page', 'w2w.snooze':{}, 'w2w.privacy':{ props:false, calendar:false, earnings:true, money:true }, 'w2w.notify':{ quiet:true, games:false, props:true }, 'w2w.banners':false } },
     projector: { rev:'2026-11-21-kum', set:{ 'w2w.ticker':'off', 'w2w.snooze':{}, 'w2w.privacy':{ props:false, calendar:true, earnings:true, money:true }, 'w2w.notify':{ quiet:true, games:false, props:true }, 'w2w.banners':false } }
   };
   if(!PUSH[id]) delete PUSH[id];
@@ -52,7 +52,11 @@
   var RELOCK = { bedroom:{ props:true, money:true }, projector:{ props:true, calendar:true, earnings:true, money:true },
                  desktop:{ props:true, calendar:true, earnings:true, money:true } };
   try{
-    var now=Date.now(), last=+localStorage.getItem('w2w.lastSeen')||0;
+    // On the TVs the app keeps a screen-on heartbeat that survives app updates; trust it over web storage,
+    // which can lose its last minutes when the app is reinstalled and fake an hour away.
+    var now=Date.now(), last=+localStorage.getItem('w2w.lastSeen')||0, nat=0;
+    try{ var br=window.OV||window.TV; if(br&&br.seenAt) nat=+br.seenAt()||0; }catch(e){}
+    if(nat>0) last=nat; else if(window.OV||(window.TV&&window.TV.version)) last=0; // app without a heartbeat yet: never re-lock on a guess
     if(last && now-last>60*60000){ var rl=RELOCK[id]||{}, pv2=JSON.parse(localStorage.getItem('w2w.privacy')||'{}')||{}, ch2=false;
       try{ sessionStorage.removeItem('w2w.key.sess'); }catch(e){}  // a PIN-opened key closes with the relock
       Object.keys(rl).forEach(function(k){ if(!pv2[k]){ pv2[k]=true; ch2=true; } });

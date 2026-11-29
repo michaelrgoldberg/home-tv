@@ -86,6 +86,7 @@ class Bridge {
   android.media.AudioManager am() { return (android.media.AudioManager) a.getSystemService(android.content.Context.AUDIO_SERVICE); }
   void key(int code) { try { am().dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code)); am().dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, code)); } catch (Exception e) {} }
   @android.webkit.JavascriptInterface public int version() { return 8; }
+  @android.webkit.JavascriptInterface public String seenAt() { return String.valueOf(AlertService.seenAt(a)); }
   @android.webkit.JavascriptInterface public void nativeHome() { GcAccessibilityService.graceUntil = System.currentTimeMillis() + 90000L;
     try { Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setPackage("com.amazon.tv.launcher").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); a.startActivity(i); }
     catch (Exception e) { try { a.startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception e2) {} } }

@@ -120,7 +120,14 @@ public class AlertService extends Service {
   // ---------- Home guard without accessibility (older Fire OS, e.g. the projector Fire Stick) ----------
   // Watches which app is in front (usage access) and brings the welcome screen back whenever the Amazon home shows up.
   String hwFg = null; long hwSeqStart = 0; int hwSeq = 0; String hwOrigin = null; long hwLast = 0;
-  final Runnable homeWatch = new Runnable() { public void run() {
+  // "Someone is using this screen" heartbeat for the privacy re-lock. Kept in SharedPreferences, which
+  // survive an app update (web storage could lose its last minutes and fake an hour away).
+  long lastBeat = 0;
+  void heartbeat() { try { long now = System.currentTimeMillis(); if (now - lastBeat < 55000) return;
+      android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+      if (pm != null && !pm.isInteractive()) return; lastBeat = now; cfg().edit().putLong("seenAt", now).apply(); } catch (Exception e) {} }
+  static long seenAt(android.content.Context c) { return c.getSharedPreferences("cfg", MODE_PRIVATE).getLong("seenAt", 0); }
+  final Runnable homeWatch = new Runnable() { public void run() { heartbeat();
     long delay = 250;
     try {
       android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
@@ -599,6 +606,7 @@ public class AlertService extends Service {
     @android.webkit.JavascriptInterface public void showJump(String title, String uri) { AlertService.this.showJump(title, uri); }
     @android.webkit.JavascriptInterface public boolean canJump() { return true; }
     // ----- overlay menu (☰ double-press) -----
+    @android.webkit.JavascriptInterface public String seenAt() { return String.valueOf(AlertService.seenAt(AlertService.this)); }
     @android.webkit.JavascriptInterface public void gcTemp(String sz) { AlertService.this.gcTemp(sz); }
     @android.webkit.JavascriptInterface public void closeMenu() { h.post(new Runnable(){ public void run(){ hideMenu(); } }); }
     @android.webkit.JavascriptInterface public String tickerMode() { return cfg().getString("ticker", "off"); }
