@@ -199,7 +199,9 @@ public class AlertService extends Service {
 
   // ---------- view settings: Gamecast size, bottom ticker ----------
   SharedPreferences cfg() { return getSharedPreferences("cfg", MODE_PRIVATE); }
-  int[] gcDims() { String s = cfg().getString("gcSize", "m"); if ("s".equals(s)) return new int[]{dp(310), dp(330)}; if ("l".equals(s)) return new int[]{dp(460), dp(468)}; return new int[]{dp(360), dp(400)}; }
+  int[] gcDims() { return gcDimsFor(cfg().getString("gcSize", "s")); }
+  int[] gcDimsFor(String s) { if ("l".equals(s)) return new int[]{dp(460), dp(468)}; if ("m".equals(s)) return new int[]{dp(270), dp(176)}; return new int[]{dp(232), dp(118)}; }
+  void gcTemp(final String s) { h.post(new Runnable(){ public void run(){ if (gamecast == null) return; try { WindowManager.LayoutParams p = (WindowManager.LayoutParams) gamecast.getLayoutParams(); int[] d = gcDimsFor(s); if (p.width == d[0] && p.height == d[1]) return; p.width = d[0]; p.height = d[1]; wm.updateViewLayout(gamecast, p); } catch (Exception e) {} } }); }
   void setGamecastSize(String s) { cfg().edit().putString("gcSize", s).apply(); h.post(new Runnable(){ public void run(){
     if (gamecast == null) return; try { WindowManager.LayoutParams p = (WindowManager.LayoutParams) gamecast.getLayoutParams(); int[] d = gcDims(); p.width = d[0]; p.height = d[1]; wm.updateViewLayout(gamecast, p); } catch (Exception e) {} } }); }
   boolean tickerWanted() { String m = cfg().getString("ticker", "off"); return m.length() > 0 && !"off".equals(m); }
@@ -515,6 +517,7 @@ public class AlertService extends Service {
     @android.webkit.JavascriptInterface public void showJump(String title, String uri) { AlertService.this.showJump(title, uri); }
     @android.webkit.JavascriptInterface public boolean canJump() { return true; }
     // ----- overlay menu (☰ double-press) -----
+    @android.webkit.JavascriptInterface public void gcTemp(String sz) { AlertService.this.gcTemp(sz); }
     @android.webkit.JavascriptInterface public void closeMenu() { h.post(new Runnable(){ public void run(){ hideMenu(); } }); }
     @android.webkit.JavascriptInterface public String tickerMode() { return cfg().getString("ticker", "off"); }
     @android.webkit.JavascriptInterface public boolean tickerTop() { return cfg().getBoolean("tickerTop", false); }
@@ -538,7 +541,10 @@ public class AlertService extends Service {
       wv.setFocusable(true); wv.setFocusableInTouchMode(true);
       wv.setOnKeyListener(new android.view.View.OnKeyListener() {
         public boolean onKey(android.view.View v, int code, KeyEvent ev) {
-          if ((code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_MENU) && ev.getAction() == KeyEvent.ACTION_UP) { hideMenu(); return true; }
+          if (code == KeyEvent.KEYCODE_BACK && ev.getAction() == KeyEvent.ACTION_UP && menu != null) { final WebView mv = menu;
+            mv.evaluateJavascript("(window.MENU_BACK&&MENU_BACK())?'1':'0'", new android.webkit.ValueCallback<String>(){ public void onReceiveValue(String v){ if (v == null || !v.contains("1")) hideMenu(); } }); return true; }
+          if (code == KeyEvent.KEYCODE_MENU && ev.getAction() == KeyEvent.ACTION_UP) { hideMenu(); return true; }
+          if (ev.getAction() == KeyEvent.ACTION_DOWN) { h.removeCallbacks(menuIdle); h.postDelayed(menuIdle, 45000); }
           return code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_MENU;
         }
       });
