@@ -1059,7 +1059,7 @@ function renderRails(){ var r=document.getElementById('rails'); if(!r) return; v
   r.innerHTML=html; }
 window.renderRails=renderRails;
 // The catalog's Prime links name the old Prime Video app; on these TVs Prime Video is com.amazon.firebat.
-function fixLink(u){ return String(u||'').replace(/package=com\.amazon\.amazonvideo\.livingroom/g,'package=com.amazon.firebat'); }
+function fixLink(u){ u=String(u||''); if(u.indexOf('com.amazon.amazonvideo.livingroom')<0) return u; return u.replace('watch.amazon.com/watch?','watch.amazon.com/detail?').replace(/package=com\.amazon\.amazonvideo\.livingroom/g,'package=com.amazon.firebat'); }
 function relaunch(e){ var t=titles[e.k]; var dl=t&&t.links&&e.svc&&t.links[e.svc]; if(!DESK && dl){ location.href=fixLink(dl); } else if(e.svc){ launch(e.svc, e.title); } else if(t){ openDetail(t); } }
 function railMenu(list,k){ var e=sget(list,[]).filter(function(x){return x.k===k;})[0]; if(!e) return;
   var opts=[{v:'play',l:'▶ '+(list==='recent'?'Watch it again':'Resume watching')}];
