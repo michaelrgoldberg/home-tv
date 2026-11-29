@@ -977,7 +977,7 @@ var SERVICES = [
   {key:'yttv',    name:'YouTube TV', re:/^youtube tv$/i, pkg:'com.amazon.firetv.youtube.tv'},
   {key:'youtube', name:'YouTube', re:/^youtube( free)?$/i, pkg:'org.smarttube.stable'},
   {key:'tubi',    name:'Tubi', re:/^tubi( tv)?$/i, pkg:'com.tubitv.ott'},
-  {key:'peacock', name:'Peacock', re:/^peacock( premium( plus)?)?$/i, pkg:'com.peacocktv.peacockandroid'}
+  {key:'peacock', name:'Peacock', re:/^peacock( premium( plus)?)?$/i, pkg:'com.peacock.peacockfiretv'}
 ];
 var SORTS = [
   {k:'imdb_desc', label:'IMDb: highest first'},
@@ -1834,7 +1834,7 @@ else {
     ['wnba','🏀 WNBA','basketball/wnba'],['mlb','⚾ MLB','baseball/mlb'],['nhl','🏒 NHL','hockey/nhl'],['epl','⚽ Premier League','soccer/eng.1'],['ucl','⚽ Champions League','soccer/uefa.champions'],
     ['uel','⚽ Europa League','soccer/uefa.europa'],['seriea','⚽ Serie A','soccer/ita.1'],['laliga','⚽ La Liga','soccer/esp.1'],['bund','⚽ Bundesliga','soccer/ger.1'],['mls','⚽ MLS','soccer/usa.1'],['wc','⚽ World Cup / Intl','soccer/fifa.world'],['atp','🎾 ATP Tennis','tennis/atp'],['wta','🎾 WTA Tennis','tennis/wta']];
   // Which of the family's apps carries each network
-  var APPS={yttv:['YouTube TV','com.amazon.firetv.youtube.tv'],prime:['Prime Video','com.amazon.firebat'],netflix:['Netflix','com.netflix.ninja'],peacock:['Peacock','com.peacocktv.peacockandroid'],
+  var APPS={yttv:['YouTube TV','com.amazon.firetv.youtube.tv'],prime:['Prime Video','com.amazon.firebat'],netflix:['Netflix','com.netflix.ninja'],peacock:['Peacock','com.peacock.peacockfiretv'],
     mlb:['MLB','com.bamnetworks.mobile.android.gameday.atbat'],nba:['NBA','com.nbaimd.gametime.nba2011.amazon'],espn:['ESPN app','com.espn.gtv'],fox:['FOX Sports','com.fox.fts.android']};
   function appsFor(n){ var s=n.toLowerCase().trim(), r=[];
     if(/netflix/.test(s)) r.push('netflix');
