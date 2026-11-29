@@ -1365,7 +1365,7 @@ function visible(){
     if(cc){
       var lim=(ss&&ss.kind)||cc.kind; if(lim && t.kind!==lim) continue;
       if(ss && ss.kw){ if(!(kwSets[ss.l]||{})[t.k]) continue; }
-      else { var gl = ss ? (ss.g||[]).concat(ss.tg||[]) : (cc.g||[]).concat(cc.tg||[]); if(!gl.length || !gl.some(function(g){return t.genres.indexOf(g)>=0;})) continue; }
+      else { var src=ss||cc, gl=(src.g||[]).concat(t.kind==='tv'?(src.tg||[]):[]); if(!gl.length && t.kind!=='tv') gl=src.tg||[]; if(!gl.length || !gl.some(function(g){return t.genres.indexOf(g)>=0;})) continue; }
     }
     var on=t.svc.filter(function(s){return !state.off[s];});
     if(!on.length && !payOK(t)) continue;
