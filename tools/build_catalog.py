@@ -20,7 +20,7 @@ Q = """query Q($country: Country!, $language: Language!, $first: Int!, $after: S
   edges { node { objectType
    content(country: $country, language: $language) { title originalReleaseYear originalReleaseDate shortDescription runtime posterUrl ageCertification
      genres { shortName } externalIds { imdbId tmdbId } scoring { imdbScore imdbVotes tmdbScore } credits(first: 6, role: ACTOR) { name } }
-   offers(country: $country, platform: WEB, filter: {monetizationTypes: [FLATRATE, FREE, ADS]}) { deeplinkURL(platform: ANDROID_TV) standardWebURL package { technicalName } }
+   offers(country: $country, platform: WEB, filter: {monetizationTypes: [FLATRATE, FREE, ADS, RENT, BUY]}) { monetizationType presentationType retailPriceValue deeplinkURL(platform: ANDROID_TV) standardWebURL package { technicalName } }
   } } } }"""
 
 def post(body, tries=4):
@@ -32,11 +32,11 @@ def post(body, tries=4):
             print('retry', i, e, file=sys.stderr); time.sleep(3 + i * 5)
     raise RuntimeError('JustWatch unreachable')
 
-def fetch(obj, limit):
+def fetch(obj, limit, packages=None, money=('FLATRATE', 'FREE', 'ADS')):
     out, after = [], None
     while len(out) < limit:
         v = {'country': 'US', 'language': 'en', 'first': 100, 'after': after, 'sortBy': 'POPULAR',
-             'filter': {'packages': list(PKG), 'monetizationTypes': ['FLATRATE', 'FREE', 'ADS'], 'objectTypes': [obj]}}
+             'filter': {'packages': packages or list(PKG), 'monetizationTypes': list(money), 'objectTypes': [obj]}}
         j = post({'query': Q, 'variables': v})
         pt = j['data']['popularTitles']
         out += [e['node'] for e in pt['edges']]
@@ -44,23 +44,40 @@ def fetch(obj, limit):
         after = pt['pageInfo']['endCursor']; time.sleep(0.4)
     return out
 
-def build(movies=3000, shows=2000):
+def money(v):
+    return ('$%.2f' % v) if v is not None else None
+
+def build(movies=3000, shows=2000, paid_movies=1500):
+    # free pools first (included with the family's apps), then a rent/buy pool from Amazon's store,
+    # which opens in the Prime Video app; rent/buy-only titles carry 'pay' and an empty 'svc'.
     titles, seen = [], set()
-    for obj, n in (('MOVIE', movies), ('SHOW', shows)):
-        for node in fetch(obj, n):
+    pools = [(o, fetch(o, n)) for o, n in (('MOVIE', movies), ('SHOW', shows))]
+    pools.append(('MOVIE', fetch('MOVIE', paid_movies, packages=['amz'], money=('RENT', 'BUY'))))
+    for obj, nodes in pools:
+        for node in nodes:
             c = node.get('content') or {}
             tm = (c.get('externalIds') or {}).get('tmdbId')
             if not tm: continue
             kind = 'movie' if obj == 'MOVIE' else 'tv'
             k = kind + ':' + str(tm)
             if k in seen: continue
-            links, svc = {}, []
+            links, svc, rent, buy, plink = {}, [], None, None, None
             for o in node.get('offers') or []:
-                s = TECH.get((o.get('package') or {}).get('technicalName'))
+                tn = (o.get('package') or {}).get('technicalName'); mt = o.get('monetizationType')
+                if mt in ('RENT', 'BUY'):
+                    if tn == 'amazon' and o.get('presentationType') in ('HD', 'SD', '_4K'):
+                        v = o.get('retailPriceValue')
+                        if v is not None:
+                            if mt == 'RENT': rent = v if rent is None else min(rent, v)
+                            else: buy = v if buy is None else min(buy, v)
+                        if o.get('deeplinkURL') and not plink: plink = o['deeplinkURL']
+                    continue
+                s = TECH.get(tn)
                 if not s: continue
                 if s not in svc: svc.append(s)
                 if o.get('deeplinkURL') and s not in links: links[s] = o['deeplinkURL']
-            if not svc: continue
+            pay = {'rent': money(rent), 'buy': money(buy), 'link': plink} if (rent is not None or buy is not None) and not svc else None
+            if not svc and not pay: continue
             sc = c.get('scoring') or {}
             g = []
             for x in c.get('genres') or []:
@@ -74,6 +91,7 @@ def build(movies=3000, shows=2000):
                  'ir': sc.get('imdbScore'), 'iv': sc.get('imdbVotes') or 0, 'tmdb': sc.get('tmdbScore') or 0,
                  'cast': [p['name'] for p in (c.get('credits') or [])][:6],
                  'rt': (str(c['runtime']) + ' min') if c.get('runtime') else None, 'rated': c.get('ageCertification')}
+            if pay: t['pay'] = {k: v for k, v in pay.items() if v}
             seen.add(k); titles.append(t)
     return {'built': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='minutes'), 'count': len(titles), 'titles': titles}
 

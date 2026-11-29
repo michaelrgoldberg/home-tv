@@ -951,6 +951,7 @@ W2W_CFG.then(function(c){var f=document.getElementById('famName'); if(f&&c.famil
   <button class="btn focusable" data-kind="all">Both</button>
   <button class="btn focusable" data-kind="movie">Movies</button>
   <button class="btn focusable" data-kind="tv">Shows</button>
+  <button class="btn focusable" id="payBtn" title="Free = only what's included with your apps">💲 Free only</button>
   <span class="sep"></span>
   <span class="lbl">IMDb</span>
   <span class="rng"><button class="btn focusable" data-r="min-">&minus;</button><b id="rmin"></b><button class="btn focusable" data-r="min+">+</button></span>
@@ -1355,7 +1356,7 @@ function qScore(t,q){ var ti=normQ(t.title); if(ti===q) return 4; if(ti.indexOf(
   if(t.cast && normQ(t.cast.join(' ')).indexOf(q)>=0) return 1.5; if(q.length>=4 && normQ(t.overview).indexOf(q)>=0) return 1; return 0; }
 function visible(){
   var out=[], q=normQ(state.q);
-  if(q){ for(var kq in titles){ var tq=titles[kq]; var sc=qScore(tq,q); if(!sc) continue; if(!tq.svc.some(function(s){return !state.off[s];})) continue; var iq=imdbFor(tq); out.push({t:tq,r:iq&&iq.r!=null?iq.r:null,v:iq?iq.v:0,rated:iq?iq.rated:null,qs:sc}); }
+  if(q){ for(var kq in titles){ var tq=titles[kq]; var sc=qScore(tq,q); if(!sc) continue; if(!tq.svc.some(function(s){return !state.off[s];}) && !payOK(tq)) continue; var iq=imdbFor(tq); out.push({t:tq,r:iq&&iq.r!=null?iq.r:null,v:iq?iq.v:0,rated:iq?iq.rated:null,qs:sc}); }
     out.sort(function(a,b){ return (b.qs-a.qs)||((b.v||0)-(a.v||0)); }); return out; }
   for(var k in titles){
     var t=titles[k];
@@ -1367,7 +1368,7 @@ function visible(){
       else { var gl = ss ? (ss.g||[]).concat(ss.tg||[]) : (cc.g||[]).concat(cc.tg||[]); if(!gl.length || !gl.some(function(g){return t.genres.indexOf(g)>=0;})) continue; }
     }
     var on=t.svc.filter(function(s){return !state.off[s];});
-    if(!on.length) continue;
+    if(!on.length && !payOK(t)) continue;
     var im=imdbFor(t);
     var r = im && im.r!=null ? im.r : null;
     if(r!=null){ if(r<state.rmin-1e-9 || r>state.rmax+1e-9) continue; }
@@ -1387,6 +1388,8 @@ function visible(){
   return out;
 }
 var shown=[], LIMIT=64, limit=LIMIT;
+function payOK(t){ return !!(state.pay && t && t.pay && !state.off.prime); }
+function payTxt(t){ var p=t.pay||{}; return p.rent?'Rent '+p.rent:p.buy?'Buy '+p.buy:'Rent or buy'; }
 function svcName(k){for(var i=0;i<SERVICES.length;i++) if(SERVICES[i].key===k) return SERVICES[i].name; return k;}
 function render(keepFocus){
   var fk = keepFocus && document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.k : null;
@@ -1398,7 +1401,7 @@ function render(keepFocus){
     var img = t.poster ? '<img loading="lazy" src="'+IMG+'w342'+t.poster+'" alt="">' : t.pimg ? '<img loading="lazy" src="'+t.pimg+'" alt="">' : '<div class="noimg">'+esc(t.title)+'</div>';
     html.push('<div class="card focusable" tabindex="0" data-i="'+i+'" data-k="'+t.k+'">'+img+badge+
       '<div class="kind">'+(t.kind==='tv'?'SHOW':'MOVIE')+'</div>'+
-      '<div class="meta"><div class="t">'+esc(t.title)+'</div><div class="s">'+((o.rated&&o.rated!=='N/A'&&o.rated!=='Not Rated'&&o.rated!=='Unrated')?esc(o.rated)+' · ':'')+(t.date||'').slice(0,4)+' · '+t.svc.filter(function(s){return !state.off[s];}).map(svcName).join(', ')+'</div></div></div>');
+      '<div class="meta"><div class="t">'+esc(t.title)+'</div><div class="s">'+((o.rated&&o.rated!=='N/A'&&o.rated!=='Not Rated'&&o.rated!=='Unrated')?esc(o.rated)+' · ':'')+(t.date||'').slice(0,4)+' · '+(t.svc.length?t.svc.filter(function(s){return !state.off[s];}).map(svcName).join(', '):'<b style="color:#ffcc00">'+esc(payTxt(t))+'</b> · Prime Video')+'</div></div></div>');
   });
   if(state.q && qExtra) html.push('<div class="qnote">'+qExtra+'</div>');
   g.innerHTML=html.join('');
@@ -1439,6 +1442,7 @@ function webSearch(q){ var my=++qSeq; if(shown.length>=12) return; qBusy=!shown.
 
 function drawBars(){
   document.querySelectorAll('[data-kind]').forEach(function(b){b.classList.toggle('on',b.dataset.kind===state.kind);});
+  var pb=$('payBtn'); if(pb){ pb.textContent=state.pay?'💲 Free + rent & buy':'💲 Free only'; pb.classList.toggle('on',!!state.pay); }
   $('rmin').textContent=state.rmin.toFixed(1); $('rmax').textContent=state.rmax.toFixed(1);
   var s=SORTS.filter(function(x){return x.k===state.sort;})[0]||SORTS[0];
   $('sortBtn').textContent=s.label+' ▾';
@@ -1462,7 +1466,7 @@ function refreshLikeBtns(){ var t=curDetail; if(!t) return; var v=likeOf(t.k), a
   if(b){ b.className='btn focusable'+(v===-1?' disliked':''); b.textContent=v===-1?'👎 Not for me':'👎'; }
   var h=$('moreHint'); if(h&&v===1) h.textContent='saved — these will show on the main page too'; }
 var recCache={};
-function usable(t){ return t && t.svc && t.svc.some(function(s){ return !state.off[s]; }); }
+function usable(t){ return t && ((t.svc && t.svc.some(function(s){ return !state.off[s]; })) || payOK(t)); }
 function recsFor(t){ // -> Promise of catalog keys, best first
   var mem=recCache[t.k]; if(mem) return Promise.resolve(mem);
   var stored=sget('recs',{})||{}; if(stored[t.k]&&Date.now()-stored[t.k].ts<7*864e5){ recCache[t.k]=stored[t.k].keys; return Promise.resolve(stored[t.k].keys); }
@@ -1482,7 +1486,7 @@ function recsFor(t){ // -> Promise of catalog keys, best first
 function moreCard(k){ var t=titles[k]; if(!t) return ''; var img=t.poster?'<img loading="lazy" src="'+IMG+'w342'+t.poster+'" alt="">':t.pimg?'<img loading="lazy" src="'+t.pimg+'" alt="">':'<div class="noimg">'+esc(t.title)+'</div>';
   var im=imdbFor(t), on=t.svc.filter(function(s){return !state.off[s];});
   var seen=getRecent().some(function(e){return e.k===k;});
-  return '<div class="rc focusable" tabindex="0" data-more="'+esc(k)+'">'+img+(on[0]?'<div class="pl">'+esc(({'YouTube TV':'YTTV','Prime Video':'Prime','YouTube':'YT'})[svcName(on[0])]||svcName(on[0]))+'</div>':'')+(im&&im.r!=null?'<div class="sc">'+im.r.toFixed(1)+'</div>':'')+'<div class="cap">'+(seen?'✓ ':'')+esc(t.title)+'</div></div>'; }
+  return '<div class="rc focusable" tabindex="0" data-more="'+esc(k)+'">'+img+(!on[0]&&t.pay?'<div class="pl" style="color:#ffcc00">'+esc((t.pay.rent||t.pay.buy||'$'))+'</div>':'')+(on[0]?'<div class="pl">'+esc(({'YouTube TV':'YTTV','Prime Video':'Prime','YouTube':'YT'})[svcName(on[0])]||svcName(on[0]))+'</div>':'')+(im&&im.r!=null?'<div class="sc">'+im.r.toFixed(1)+'</div>':'')+'<div class="cap">'+(seen?'✓ ':'')+esc(t.title)+'</div></div>'; }
 function pickRecs(keys,n){ var L=getLikes(); return keys.filter(function(k){ var v=L[k]; return usable(titles[k]) && !(v&&(v.v||v)===-1); }).slice(0,n); }
 // "More like this" lenses: Most similar · genre · themes (TMDB keywords like "twist ending") · director · star · studio
 var lensState={t:null, list:[], cur:0};
@@ -1529,7 +1533,8 @@ function openDetail(t,fromMore,noPush){
   var im=imdbFor(t);
   var d=$('detail');
   var on=t.svc.filter(function(s){return !state.off[s];});
-  var acts=on.map(function(s){var dl=t.links&&t.links[s]; return '<button class="btn focusable on" data-open="'+s+'"'+(dl?' data-link="'+esc(dl)+'"':'')+'>▶ '+(dl?'Play in ':'Open ')+esc(svcName(s))+'</button>';}).join('')+'<button class="btn focusable" id="trailerBtn" style="display:none">🎞️ Trailer</button>';
+  var payOnly=!on.length&&t.pay;
+  var acts=(payOnly?'<button class="btn focusable on" data-open="prime"'+(t.pay.link?' data-link="'+esc(t.pay.link)+'"':'')+'>▶ '+esc([t.pay.rent?'Rent '+t.pay.rent:'',t.pay.buy?'Buy '+t.pay.buy:''].filter(Boolean).join(' · '))+' in Prime Video</button>':'')+on.map(function(s){var dl=t.links&&t.links[s]; return '<button class="btn focusable on" data-open="'+s+'"'+(dl?' data-link="'+esc(dl)+'"':'')+'>▶ '+(dl?'Play in ':'Open ')+esc(svcName(s))+'</button>';}).join('')+'<button class="btn focusable" id="trailerBtn" style="display:none">🎞️ Trailer</button>';
   d.innerHTML=(t.poster?'<img src="'+IMG+'w500'+t.poster+'" alt="">':t.pimg?'<img src="'+t.pimg.replace('/s332/','/s592/')+'" alt="">':'')+
     '<div><h1>'+esc(t.title)+'</h1><div class="line">'+
     (im&&im.r!=null?'<span class="imdb">IMDb '+im.r.toFixed(1)+'</span>'+(im.v?im.v.toLocaleString()+' votes · ':''):'')+
@@ -1537,7 +1542,7 @@ function openDetail(t,fromMore,noPush){
     ' · '+t.genres.map(function(g){return genres[g];}).filter(Boolean).slice(0,3).join(', ')+'</div>'+
     '<p>'+esc(t.overview)+'</p>'+
     '<div class="line" id="dCast" style="font-size:1.2vw;margin-top:.6vw"></div>'+
-    '<div class="where">Included with: <b>'+on.map(svcName).join(', ')+'</b>.'+(on.some(function(s){return t.links&&t.links[s];})?'':' The button opens the app; search for the title there.')+'</div>'+
+    (payOnly?'<div class="where"><b style="color:#ffcc00">Not included with your apps</b> — costs money in Prime Video: '+esc([t.pay.rent?'rent '+t.pay.rent:'',t.pay.buy?'buy '+t.pay.buy:''].filter(Boolean).join(', '))+'. Nothing is charged until you confirm in Prime Video.</div>':'<div class="where">Included with: <b>'+on.map(svcName).join(', ')+'</b>.'+(on.some(function(s){return t.links&&t.links[s];})?'':' The button opens the app; search for the title there.')+'</div>')+
     '<div class="acts">'+acts+'<button class="btn focusable" id="saveBtn">'+saveLbl(t)+'</button>'+likeBtns(t)+'<button class="btn focusable" data-close="1">Back</button></div>'+
     '<div class="more"><h4>More like this<span class="hint" id="moreHint">finding titles on your apps…</span></h4><div class="lenses" id="lenses"></div><div class="mstrip" id="moreStrip"></div></div></div>';
   d.classList.add('show'); d.scrollTop=0; var inner=d.querySelector(':scope>div'); if(inner) inner.scrollTop=0;
@@ -1742,6 +1747,7 @@ document.addEventListener('click',function(e){
   if(b.id==='wQ'){ b.focus(); return; }
   if(b.id==='wQx'){ $('wQ').value=''; setQuery(''); $('wQ').focus(); return; }
   if(b.dataset.kind){state.kind=b.dataset.kind; changed(); return;}
+  if(b.id==='payBtn'){ state.pay=!state.pay; recCache={}; changed(); return; }
   if(b.dataset.r){
     var r=b.dataset.r;
     if(r==='min-') state.rmin=Math.max(0,state.rmin-0.5);
@@ -1858,7 +1864,7 @@ function start(){
   }
   // 1) nightly catalog built by Claude (IMDb scores + play links), if present
   fetch('catalog.json?'+new Date().toISOString().slice(0,10)).then(function(r){ if(!r.ok) throw 0; return r.json(); }).then(function(cat){
-    titles={}; (cat.titles||[]).forEach(function(t){ t.svc=t.svc.filter(function(s){return SERVICES.some(function(x){return x.key===s;});}); if(t.svc.length) titles[t.k]=t; });
+    titles={}; (cat.titles||[]).forEach(function(t){ t.svc=t.svc.filter(function(s){return SERVICES.some(function(x){return x.key===s;});}); if(t.svc.length||t.pay) titles[t.k]=t; });
     if(cat.genres) genres=cat.genres; window.W2W_CATALOG=cat.built;
     drawBars(); render(false); focusFirstCard();
     var dm=(location.hash||'').match(/detail=([a-z]+:\d+)/); if(dm&&titles[dm[1]]) setTimeout(function(){openDetail(titles[dm[1]]);},800);
