@@ -1058,7 +1058,9 @@ function renderRails(){ var r=document.getElementById('rails'); if(!r) return; v
   if(rec.length) html+='<div class="rail"><h4>🕑 Recently watched <span class="hint">press OK to watch again or remove</span></h4><div class="strip">'+rec.map(function(e){return railCard(e,'recent');}).join('')+'</div></div>';
   r.innerHTML=html; }
 window.renderRails=renderRails;
-function relaunch(e){ var t=titles[e.k]; var dl=t&&t.links&&e.svc&&t.links[e.svc]; if(!DESK && dl){ location.href=dl; } else if(e.svc){ launch(e.svc, e.title); } else if(t){ openDetail(t); } }
+// The catalog's Prime links name the old Prime Video app; on these TVs Prime Video is com.amazon.firebat.
+function fixLink(u){ return String(u||'').replace(/package=com\.amazon\.amazonvideo\.livingroom/g,'package=com.amazon.firebat'); }
+function relaunch(e){ var t=titles[e.k]; var dl=t&&t.links&&e.svc&&t.links[e.svc]; if(!DESK && dl){ location.href=fixLink(dl); } else if(e.svc){ launch(e.svc, e.title); } else if(t){ openDetail(t); } }
 function railMenu(list,k){ var e=sget(list,[]).filter(function(x){return x.k===k;})[0]; if(!e) return;
   var opts=[{v:'play',l:'▶ '+(list==='recent'?'Watch it again':'Resume watching')}];
   if(list==='watching') opts.push({v:'done',l:'✓ Mark as finished'});
@@ -1674,7 +1676,7 @@ document.addEventListener('click',function(e){
   if(b.classList.contains('card')){var t=titles[b.dataset.k]; lastCard=b.dataset.k; if(t) openDetail(t); return;}
   if(b.dataset.close){history.back(); return;}
   if(b.id==='trailerBtn'&&b.dataset.yt){playTrailer(b.dataset.yt); return;}
-  if(b.dataset.open){ recordWatch(curDetail, b.dataset.open); if(!DESK && b.dataset.link){ location.href=b.dataset.link; } else launch(b.dataset.open, curDetail&&curDetail.title); return;}
+  if(b.dataset.open){ recordWatch(curDetail, b.dataset.open); if(!DESK && b.dataset.link){ location.href=fixLink(b.dataset.link); } else launch(b.dataset.open, curDetail&&curDetail.title); return;}
 });
 function changed(){save(); limit=LIMIT; drawBars(); render(false);}
 
