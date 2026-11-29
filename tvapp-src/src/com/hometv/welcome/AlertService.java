@@ -59,7 +59,7 @@ public class AlertService extends Service {
   // chips over OV.setTickerItems; we draw them in real views and slide them on the GPU, which
   // stays smooth where a WebView CSS crawl judders (Hisense panel over 4K video).
   FrameLayout tickerWrap; LinearLayout tickerStrip; FrameLayout tickerClip;
-  volatile int tickerSpeed = 24; float tickerX = 0; long tickerLastT = 0; int tickerCopyW = 0;
+  volatile int tickerSpeed = 24; float tickerX = 0; long tickerLastT = 0; int tickerCopyW = 0; int tickerFrame = 0; String tickerSig = null, tickerLastJson = null;
   android.view.Choreographer.FrameCallback tickerCb;
   final java.util.HashMap<String, Bitmap> faceCache = new java.util.HashMap<String, Bitmap>();
   // Big-moment "jump": a short banner over whatever's playing; one tap of MENU switches to that game's app.
@@ -246,7 +246,7 @@ public class AlertService extends Service {
     tickerAnimStop();
     if (tickerWrap != null) { try { wm.removeView(tickerWrap); } catch (Exception e) {} }
     if (ticker != null) { try { ticker.destroy(); } catch (Exception e) {} }
-    ticker = null; tickerWrap = null; tickerStrip = null; tickerClip = null; tickerCopyW = 0; tickerX = 0;
+    ticker = null; tickerWrap = null; tickerStrip = null; tickerClip = null; tickerCopyW = 0; tickerX = 0; tickerSig = null; tickerLastJson = null;
   }
   // ----- native ticker drawing -----
   void tickerAnimStart() {
@@ -254,8 +254,15 @@ public class AlertService extends Service {
     tickerCb = new android.view.Choreographer.FrameCallback() { public void doFrame(long t) {
       if (tickerStrip == null || tickerCb == null) return;
       if (tickerLastT != 0 && tickerCopyW > 0) {
+        // Move a whole number of pixels on a steady cadence: fractional steps (0.8 px/frame) made
+        // the text jump 1,1,1,0,1 and read as stutter. Dropped frames are made up so speed stays true.
         float dt = (t - tickerLastT) / 1e9f; if (dt > 0.2f) dt = 0.2f;
-        tickerX -= tickerSpeed * dp(1) * dt;
+        int frames = Math.max(1, Math.round(dt * 60f));
+        float pxPerFrame = tickerSpeed * getResources().getDisplayMetrics().density / 60f;
+        int step, every;
+        if (pxPerFrame < 0.75f) { step = 1; every = 2; } else { step = Math.max(1, Math.round(pxPerFrame)); every = 1; }
+        tickerFrame += frames; int moves = tickerFrame / every; tickerFrame -= moves * every;
+        tickerX -= moves * step;
         if (-tickerX >= tickerCopyW) tickerX += tickerCopyW;
         if (-tickerX >= tickerCopyW) tickerX = 0;   // self-heal: never let the offset outrun the content
         tickerStrip.setTranslationX(tickerX);
@@ -275,6 +282,10 @@ public class AlertService extends Service {
       int real = 0; for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).optString("t", "").trim().length() > 0) real++;
       android.util.Log.i("HOMETV", "tickerApply items=" + a.length() + " real=" + real + " x=" + (int) tickerX + " copyW=" + tickerCopyW);
       if (real == 0 && tickerStrip.getChildCount() > 0) return;           // a blank update never wipes a strip that has content
+      if (json.equals(tickerLastJson)) return;                              // nothing changed: leave the strip alone
+      String sig = tickerShape(a);
+      if (sig.equals(tickerSig) && tickerStrip.getChildCount() > 0 && tickerUpdateInPlace(a)) { tickerLastJson = json; return; }
+      tickerSig = sig; tickerLastJson = json;
       if (ticker != null) ticker.setVisibility(View.INVISIBLE);           // page keeps running, stops drawing
       ((View) tickerClip.getParent()).setVisibility(View.VISIBLE);        // the native column
       tickerStrip.removeAllViews();
@@ -308,6 +319,46 @@ public class AlertService extends Service {
         tickerAnimStart();
       }
     } catch (Exception e) { android.util.Log.e("HOMETV", "tickerApply", e); }
+  }
+  // the "shape" of the strip: which chips, which pictures, how many parts. Same shape = just new numbers.
+  String tickerShape(JSONArray a) {
+    StringBuilder b = new StringBuilder();
+    for (int i = 0; i < a.length(); i++) { JSONObject it = a.optJSONObject(i); if (it == null || it.optString("t", "").trim().length() == 0) { b.append('_'); continue; }
+      b.append(it.optInt("lab", 0)).append(it.optInt("tab", 0)).append(it.optInt("g", 0)).append(it.optString("d", "").length() > 3 ? 'd' : '-').append(it.optString("i", "")).append('|');
+      JSONArray ps = it.optJSONArray("p"); if (ps != null) for (int k = 0; k < ps.length(); k++) { JSONObject pt = ps.optJSONObject(k); if (pt == null) continue; b.append(pt.optString("i", "")).append(pt.optString("t", "").length() > 0 ? 'T' : '-').append(pt.optInt("k", 0)).append(','); }
+      b.append(';'); }
+    return b.toString(); }
+  boolean tickerUpdateInPlace(JSONArray a) {
+    try {
+      java.util.List<JSONObject> real = new java.util.ArrayList<>(); for (int i = 0; i < a.length(); i++) { JSONObject it = a.getJSONObject(i); if (it.optString("t", "").trim().length() > 0) real.add(it); }
+      int ci = 0, perCopy = real.size(), copies = tickerCopyW > 0 ? 2 : 1;
+      for (int copy = 0; copy < copies; copy++) {
+        for (int i = 0; i < perCopy; i++) { View v = tickerStrip.getChildAt(ci++); if (!(v instanceof LinearLayout)) return false; updateChip((LinearLayout) v, real.get(i)); }
+        if (copies == 2) ci++; // the gap after each copy
+      }
+      // re-measure: a score going 9 -> 10 widens its chip a little
+      int n = copies == 2 ? perCopy + 1 : perCopy, w = 0, wAll = 0;
+      for (int i = 0; i < tickerStrip.getChildCount(); i++) { View c = tickerStrip.getChildAt(i);
+        c.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(dp(32), View.MeasureSpec.AT_MOST));
+        ViewGroup.MarginLayoutParams mp = (ViewGroup.MarginLayoutParams) c.getLayoutParams(); int cw = c.getMeasuredWidth() + mp.leftMargin + mp.rightMargin; wAll += cw; if (i < n) w += cw; }
+      if (copies == 2) { tickerCopyW = w; while (-tickerX >= tickerCopyW && tickerCopyW > 0) tickerX += tickerCopyW; }
+      ViewGroup.LayoutParams lp = tickerStrip.getLayoutParams(); if (lp.width != wAll) { lp.width = Math.max(wAll, 1); tickerStrip.setLayoutParams(lp); }
+      return true;
+    } catch (Exception e) { return false; }
+  }
+  void updateChip(LinearLayout chip, JSONObject it) {
+    JSONArray parts = it.optJSONArray("p"); int vi = 0;
+    if (parts != null) {
+      for (int k = 0; k < parts.length(); k++) { JSONObject pt = parts.optJSONObject(k); if (pt == null) continue;
+        if (pt.optString("i", "").length() > 4) vi++;
+        String t2 = pt.optString("t", ""); if (t2.length() > 0) { View v = chip.getChildAt(vi++); if (v instanceof TextView) { TextView tv = (TextView) v; if (!t2.contentEquals(tv.getText())) tv.setText(t2);
+          int kind = pt.optInt("k", 0); tv.setTextColor(kind == 1 ? 0xFF8F9BB8 : kind == 2 ? (pt.optInt("live", 0) == 1 ? 0xFFFFCC00 : 0xFFB5C0DA) : 0xFFFFFFFF); } } }
+      return; }
+    if (it.optString("i", "").length() > 4) vi++;
+    View v = chip.getChildAt(vi++); String txt = it.optString("t", "").trim();
+    if (v instanceof TextView && !txt.contentEquals(((TextView) v).getText())) ((TextView) v).setText(txt);
+    String d = it.optString("d", ""); View dot = chip.getChildAt(vi);
+    if (d.length() > 3 && dot != null && dot.getBackground() instanceof GradientDrawable) { try { ((GradientDrawable) dot.getBackground()).setColor(Color.parseColor(d)); } catch (Exception e) {} }
   }
   void addChip(JSONObject it) {
     String txt = it.optString("t", "").trim(); if (txt.length() == 0) return;
