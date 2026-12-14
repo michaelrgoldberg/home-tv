@@ -37,7 +37,7 @@
     // bedroom TV (Nov 15 evening): game night — props visible for the ticker and pop-ups;
     // earnings and wager amounts stay behind the privacy switch
     bedroom: { rev:'2026-12-01-off', set:{ 'w2w.ticker':'off', 'w2w.notify':{ quiet:true, games:false, props:false }, 'w2w.banners':false, 'w2w.gameSlip':null, 'w2w.starred':[] } },
-    projector: { rev:'2026-11-21-kum', set:{ 'w2w.ticker':'off', 'w2w.snooze':{}, 'w2w.privacy':{ props:false, calendar:true, earnings:true, money:true }, 'w2w.notify':{ quiet:true, games:false, props:true }, 'w2w.banners':false } }
+    projector: { rev:'2026-12-13-bills', set:{ 'w2w.snooze':{}, 'w2w.privacy':{ props:false, calendar:true, earnings:true, money:true }, 'w2w.notify':{ quiet:true, games:false, props:true }, 'w2w.banners':false } } // Fire Stick: bet slips + pop-ups on (Mike, 12/13)
   };
   if(!PUSH[id]) delete PUSH[id];
   try{ var pu=PUSH[id]; if(pu && localStorage.getItem('w2w.pushRev')!==pu.rev){
@@ -49,7 +49,7 @@
   } }catch(e){}
   // Auto re-lock: once no page on this screen has been open for ~an hour (done watching, TV asleep),
   // the next wake flips this screen's private switches back on. Unlocking stays manual in 🔒 Privacy.
-  var RELOCK = { bedroom:{ props:true, money:true }, projector:{ props:true, calendar:true, earnings:true, money:true },
+  var RELOCK = { bedroom:{ props:true, money:true }, projector:{ calendar:true, earnings:true, money:true }, // Fire Stick keeps bets showing (Mike, 12/13)
                  desktop:{ props:true, calendar:true, earnings:true, money:true } };
   try{
     // On the TVs the app keeps a screen-on heartbeat that survives app updates; trust it over web storage,

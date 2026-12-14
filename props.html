@@ -250,6 +250,7 @@ applyOpacity();
 // --- decrypt props.json with the on-device key ---
 function getKey(){ try{ if(window.W2W_KEYV) return W2W_KEYV(); return localStorage.getItem('w2w.key.priv')||''; }catch(e){ return ''; } }
 function loadProps(){
+  if(window.W2W_DEVICE&&W2W_DEVICE.id==='bedroom') return Promise.resolve({props:[],parlays:[]}); // bets never show on the bedroom TV (Mike, 12/13)
   var key=getKey(); if(!key||!window.crypto||!crypto.subtle) return Promise.resolve({props:[],parlays:[]});
   var b=function(s){return Uint8Array.from(atob(s),function(c){return c.charCodeAt(0);});};
   return fetch('props.json?'+Date.now()).then(function(r){ if(!r.ok) throw 0; return r.json(); }).then(function(p){
@@ -310,9 +311,12 @@ function playerMeta(d, playerName){ if(!playerName) return {min:0,pf:0}; var lna
 }
 
 // --- ESPN scoreboard / summary (cached) ---
+// The TV picture runs ~20 s behind live, so every score/stat this page shows is held back 20 s (Mike, 12/13)
+var LAG_MS=20000, lagBuf={};
+function lagged(k,d){ var now=Date.now(), b=lagBuf[k]||(lagBuf[k]=[]); b.push({t:now,d:d}); while(b.length>1&&b[1].t<=now-LAG_MS) b.shift(); return b[0].d; }
 var sbCache={};
 function scoreboard(lg){ if(sbCache[lg] && Date.now()-sbCache[lg].t<12000) return Promise.resolve(sbCache[lg].e);
-  return fetch(ESPN+lg+'/scoreboard').then(function(r){return r.json();}).then(function(d){ var e=d.events||[]; sbCache[lg]={t:Date.now(),e:e}; return e; }).catch(function(){ return (sbCache[lg]||{}).e||[]; }); }
+  return fetch(ESPN+lg+'/scoreboard').then(function(r){return r.json();}).then(function(d){ var e=lagged('sb:'+lg,d.events||[]); sbCache[lg]={t:Date.now(),e:e}; return e; }).catch(function(){ return (sbCache[lg]||{}).e||[]; }); }
 function findGame(lg, team){ return scoreboard(lg).then(function(evs){
   var best=null, rank={in:0,pre:1,post:2};
   for(var i=0;i<evs.length;i++){ var c=(evs[i].competitions&&evs[i].competitions[0])||{}; var cs=c.competitors||[];
@@ -322,7 +326,7 @@ function findGame(lg, team){ return scoreboard(lg).then(function(evs){
   return best; }); }
 var summaryCache={};
 function summary(lg,id){ if(summaryCache[id] && Date.now()-summaryCache[id].t<10000) return Promise.resolve(summaryCache[id].d);
-  return fetch(ESPN+lg+'/summary?event='+id).then(function(r){return r.json();}).then(function(d){ summaryCache[id]={t:Date.now(),d:d}; return d; }).catch(function(){ return null; }); }
+  return fetch(ESPN+lg+'/summary?event='+id).then(function(r){return r.json();}).then(function(d){ d=lagged('sum:'+id,d); summaryCache[id]={t:Date.now(),d:d}; return d; }).catch(function(){ return null; }); }
 
 // --- settings ---
 function getNotify(){ var o=lsGet('w2w.notify',{}); return {quiet:!!o.quiet, games:(o.games!==false)}; }
