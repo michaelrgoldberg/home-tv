@@ -744,6 +744,7 @@ function showRise(p){ if(TICKER||!propPops()) return;
     return;
   }
   var st=statusOf(p, p._newVal);
+  if(!st.hit && !(st.prog>=0.6)){ logNote((p.disp||p.player)+' +'+p._delta+' '+(p.statLabel||p.stat)+' → '+p._newVal); return; } // pop up only once a leg is 60%+ of the way, or hits (Mike, 12/13)
   var C=44,R=18,circ=2*Math.PI*R,off=circ*(1-st.prog);
   var color=st.hit?'var(--gold)':ringColor(st.prog);
   var face=p._face? '<div class="face" style="background-image:url(&quot;'+esc(p._face)+'&quot;)"></div>' : '<div class="face"></div>';
