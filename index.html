@@ -2005,7 +2005,9 @@ else {
   function saveLg(){ try{ localStorage.setItem('w2w.sp.lg',JSON.stringify(allOn?[]:Object.keys(lgOn).filter(function(k){return lgOn[k];}))); localStorage.setItem('w2w.sp.nospoil',noSpoil?'1':'0'); }catch(e){} }
   function shown(k){ return allOn || !!lgOn[k]; }
   function ymd(d){return d.getFullYear()+('0'+(d.getMonth()+1)).slice(-2)+('0'+d.getDate()).slice(-2);}
-  function days(){var n=new Date(),a=[]; var cnt=dayMode==='week'?7:1, off=dayMode==='tomorrow'?1:0; for(var i=0;i<cnt;i++){var d=new Date(n.getFullYear(),n.getMonth(),n.getDate()+off+i); a.push(ymd(d));} return a;}
+  // Always count days in New York time, even if the TV's clock is set to another zone (12/13: Bills 8:20 PM game vanished after 7 PM on a UTC clock)
+  function etNow(){ try{ var p=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric',hour12:false}).formatToParts(new Date()), o={}; p.forEach(function(x){o[x.type]=+x.value;}); if(o.year&&o.month&&o.day) return new Date(o.year,o.month-1,o.day,(o.hour||0)%24,o.minute||0); }catch(e){} return new Date(); }
+  function days(){var n=etNow(),a=[]; var cnt=dayMode==='week'?7:1, off=dayMode==='tomorrow'?1:0; for(var i=0;i<cnt;i++){var d=new Date(n.getFullYear(),n.getMonth(),n.getDate()+off+i); a.push(ymd(d));} return a;}
   function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
   function load(){
     var reqs=[]; days().forEach(function(dd){ LG.forEach(function(l){ reqs.push(fetch('https://site.web.api.espn.com/apis/site/v2/sports/'+l[2]+'/scoreboard?dates='+dd).then(function(r){return r.ok?r.json():{};}).then(function(j){return {l:l,j:j};}).catch(function(){return {l:l,j:{}};})); }); });
