@@ -681,6 +681,24 @@ function evalProp(p){
     });
   });
 }
+
+// One pop-up per player when their stat moves (Mike, 12/13): headshot, the play, and every bet that
+// player is in with a progress bar. Shows when a leg hits, gets 60%+ of the way, or on a TD.
+function playPops(){ var G={}, order=[];
+  parlays.forEach(function(pl){ pl.legs.forEach(function(l){ if(!l._delta) return; if(l.kind&&l.kind!=='prop'){ l._delta=0; return; }
+    var k=String(l.player||l.disp||''); if(!G[k]){ G[k]={l:l,trig:false}; order.push(k); }
+    var st=statusOf(l,l._newVal); if(st.hit||st.prog>=0.6||/td/i.test(l.stat||'')) G[k].trig=true; if(l._face&&!G[k].l._face) G[k].l=l; }); });
+  order.forEach(function(k){ var g=G[k], L=g.l, dl=L._delta||g.l._delta;
+    var rows=[]; parlays.forEach(function(pl){ if(pl._settled==='lost') return; pl.legs.forEach(function(l){ if(String(l.player||l.disp||'')!==k) return; var v=vals[l.id]; var st=statusOf(l,v); rows.push({pl:pl,l:l,v:v,st:st}); }); });
+    parlays.forEach(function(pl){ pl.legs.forEach(function(l){ if(String(l.player||l.disp||'')===k) l._delta=0; }); });
+    if(!g.trig||!rows.length||!propPops()||privProps()||TICKER) return;
+    var face=L._face?'<div class="face" style="background-image:url(&quot;'+esc(L._face)+'&quot;)"></div>':'<div class="gface">🏈</div>';
+    var list=rows.slice(0,6).map(function(r){ var n=over(r.l)?needed(r.l):null, pct=Math.round((r.st.prog||0)*100), col=r.st.hit?'#2ec47a':pct>=60?'#ffcc00':'#4f9bff';
+      return '<div style="display:flex;align-items:center;gap:6px;font-size:.74em;margin-top:3px"><span style="flex:none">'+(r.st.hit?'✅':'⏳')+'</span><span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(r.pl.name||'Parlay')+' · '+esc(r.l.label||((r.l.dir||'o')+r.l.line+' '+(r.l.statLabel||r.l.stat)))+'</span>'
+        +'<span style="flex:none;width:70px;height:9px;border-radius:5px;background:#1e283c;overflow:hidden;display:inline-block"><i style="display:block;height:100%;width:'+(r.st.hit?100:pct)+'%;background:'+col+'"></i></span><b style="flex:none;min-width:44px;text-align:right">'+(r.v!=null?r.v:0)+(n?'/'+n:'')+'</b></div>'; }).join('')+(rows.length>6?'<div style="font-size:.7em;color:#9fb0d6">+'+(rows.length-6)+' more</div>':'');
+    var hitAny=rows.some(function(r){return r.st.hit;});
+    enqueueRise(face+'<div class="rb"><div class="top"><span class="nm">'+esc(L.disp||L.player)+(L.team?' <span class="tm">'+esc(L.team)+'</span>':'')+'</span><span class="delta">'+(hitAny?'🏆 HIT':'+'+dl+' '+esc(L.statLabel||L.stat))+'</span></div>'+(L._play?'<div style="font-size:.72em;color:#cdd7ee;margin:2px 0">'+esc(String(L._play).slice(0,110))+'</div>':'')+list+'</div>', hitAny?'hit':'', 10000, (L.disp||L.player)+' '+rows.length+' bets');
+  }); }
 function allLegs(){ var r=[]; parlays.forEach(function(pl){ r=r.concat(pl.legs); }); return r; }
 function poll(){
   clearTimeout(pollT);
@@ -702,7 +720,7 @@ function poll(){
       if(p._changed){ var vEl=$((CORNER?'cv-':'val-')+p.id); if(vEl){ vEl.classList.add('pop'); setTimeout(function(){vEl.classList.remove('pop');},260);} p._changed=false; }
       var won=settled(p)==='won'; if(won && !p._celebrated){ p._celebrated=true; confetti(p.id);} if(!won) p._celebrated=false;
     });
-    allLegs().forEach(function(l){ if(l._delta){ showRise(l); l._delta=0; } });
+    try{ playPops(); }catch(e){ allLegs().forEach(function(l){ l._delta=0; }); }
     parlays.forEach(function(pl){
       if(pl._settled==='won' && !pl._celebrated){ pl._celebrated=true; showParlayHit(pl); }
       if(pl._settled==='lost' && !pl._mourned){ pl._mourned=true; var dead=pl.legs.filter(function(l){return settled(l)==='lost';})[0]; if(propPops()) enqueueRise('<div class="gface">🎟️</div><div class="rb"><div class="tag" style="color:var(--red)">Parlay lost</div><div class="top"><span class="nm">'+esc(pl.name||'Parlay')+' '+esc(pl.odds||'')+'</span></div><div class="play">'+esc(dead?(dead.disp+' '+dead.label+' missed'):'')+'</div></div>','game',6500,'✗ '+(pl.name||'Parlay')+' lost'); }
@@ -717,7 +735,7 @@ var riseT=null, riseQ=[], riseBusy=false, histLog=lsGet('w2w.notifyLog',[]);
 function logNote(text){ if(!text) return; histLog.unshift({t:Date.now(), x:text}); histLog=histLog.slice(0,12); lsSet('w2w.notifyLog',histLog); }
 function enqueueRise(html, cls, dur, logText){ if(TICKER) return;
   logNote(logText);
-  riseQ.push({html:html, cls:cls||'', dur:dur||6500, log:logText||''});
+  riseQ.push({html:html, cls:cls||'', dur:10000, log:logText||''});
   // 3+ waiting -> collapse into one "N updates" card instead of a long serial stream
   if(riseQ.length>=3){ var lines=riseQ.map(function(q){ return q.log; }).filter(Boolean); riseQ=[{html:'<div class="gface">📣</div><div class="rb"><div class="tag" style="color:var(--muted)">'+lines.length+' updates</div>'+lines.slice(0,4).map(function(x){ return '<div class="line">'+esc(x)+'</div>'; }).join('')+(lines.length>4?'<div class="line" style="color:#6f7d9b">+'+(lines.length-4)+' more · ◂ for history</div>':'')+'</div>', cls:'stack', dur:7500}]; }
   pumpRise();
@@ -1027,8 +1045,9 @@ setInterval(function(){ if(window.W2W_FOLLOW) W2W_FOLLOW.sync().then(function(r)
 setInterval(reloadAll, 10*60*1000);
 // Play alerts sent from Claude (a TD and which bets it helps or hurts): checked every 30 s, each shown once (Mike, 12/13)
 function showPing(pg){ if(!pg||!pg.id||TICKER||privProps()) return; if(lsGet('w2w.pingSeen','')===pg.id) return; lsSet('w2w.pingSeen',pg.id);
-  var rows=(pg.lines||[]).slice(0,7).map(function(l){ return '<div style="font-size:.78em;line-height:1.35;color:'+(l.ok?'#bff0d4':'#f4b9ae')+'">'+(l.ok?'✅ ':'❌ ')+esc(l.t)+'</div>'; }).join('')+((pg.lines||[]).length>7?'<div style="font-size:.72em;color:#9fb0d6">+'+((pg.lines||[]).length-7)+' more</div>':'');
-  enqueueRise('<div class="gface" style="font-size:30px">'+esc(pg.icon||'🏈')+'</div><div class="rb"><div class="tag" style="color:var(--gold)">'+esc(pg.tag||'Play')+'</div><div class="top"><span class="nm">'+esc(pg.title||'')+'</span></div>'+rows+'</div>', 'hit', pg.dur||15000, (pg.tag||'')+' '+(pg.title||'')); }
+  var rows=(pg.lines||[]).slice(0,7).map(function(l){ var bar=l.n?'<span style="flex:none;width:70px;height:9px;border-radius:5px;background:#1e283c;overflow:hidden;display:inline-block"><i style="display:block;height:100%;width:'+Math.min(100,Math.round((l.v||0)/l.n*100))+'%;background:'+(l.ok===false?'#e5533c':(l.v>=l.n?'#2ec47a':'#ffcc00'))+'"></i></span><b style="flex:none;min-width:44px;text-align:right">'+(l.v||0)+'/'+l.n+'</b>':'';
+    return '<div style="display:flex;align-items:center;gap:6px;font-size:.76em;line-height:1.35;margin-top:2px;color:'+(l.ok===false?'#f4b9ae':l.ok?'#bff0d4':'#dfe7f6')+'"><span style="flex:none">'+(l.ok===false?'❌':l.ok?'✅':'⏳')+'</span><span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(l.t)+'</span>'+bar+'</div>'; }).join('')+((pg.lines||[]).length>7?'<div style="font-size:.72em;color:#9fb0d6">+'+((pg.lines||[]).length-7)+' more</div>':'');
+  enqueueRise((pg.img?'<div class="face" style="background-image:url(&quot;'+esc(pg.img)+'&quot;)"></div>':'<div class="gface" style="font-size:30px">'+esc(pg.icon||'🏈')+'</div>')+'<div class="rb"><div class="tag" style="color:var(--gold)">'+esc(pg.tag||'Play')+'</div><div class="top"><span class="nm">'+esc(pg.title||'')+'</span></div>'+rows+'</div>', 'hit', pg.dur||15000, (pg.tag||'')+' '+(pg.title||'')); }
 setInterval(function(){ loadProps().then(function(d){ showPing(d.ping); }); }, 30000); // pick up new props/parlays Mike sends during the night
 </script>
 </body></html>
