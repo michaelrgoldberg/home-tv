@@ -255,7 +255,7 @@ function loadProps(){
   var b=function(s){return Uint8Array.from(atob(s),function(c){return c.charCodeAt(0);});};
   return fetch('props.json?'+Date.now()).then(function(r){ if(!r.ok) throw 0; return r.json(); }).then(function(p){
     return crypto.subtle.importKey('raw',b(key),'AES-GCM',false,['decrypt']).then(function(k){ return crypto.subtle.decrypt({name:'AES-GCM',iv:b(p.iv)},k,b(p.ct)); });
-  }).then(function(buf){ var a=JSON.parse(new TextDecoder().decode(buf)); if(Array.isArray(a)) return {props:a, parlays:[]}; ledger=a.ledger||[]; return {props:a.props||[], parlays:a.parlays||[]}; }).catch(function(){ return {props:[], parlays:[]}; });
+  }).then(function(buf){ var a=JSON.parse(new TextDecoder().decode(buf)); if(Array.isArray(a)) return {props:a, parlays:[]}; ledger=a.ledger||[]; return {props:a.props||[], parlays:a.parlays||[], ping:a.ping||null}; }).catch(function(){ return {props:[], parlays:[]}; });
 }
 
 // --- stat extraction from ESPN box score ---
@@ -1024,6 +1024,11 @@ tkNativeCheck(); setInterval(tkNativeCheck, 30000);
 function boot(){ var p=(window.W2W_FOLLOW?W2W_FOLLOW.sync():Promise.resolve()); return p.catch(function(){}).then(reloadAll).then(function(){ clearTimeout(gPollT); pollGames(); }); }
 boot();
 setInterval(function(){ if(window.W2W_FOLLOW) W2W_FOLLOW.sync().then(function(r){ if(r&&r.added){ clearTimeout(gPollT); pollGames(); } }); }, 5*60*1000);
-setInterval(reloadAll, 10*60*1000); // pick up new props/parlays Mike sends during the night
+setInterval(reloadAll, 10*60*1000);
+// Play alerts sent from Claude (a TD and which bets it helps or hurts): checked every 30 s, each shown once (Mike, 12/13)
+function showPing(pg){ if(!pg||!pg.id||TICKER||privProps()) return; if(lsGet('w2w.pingSeen','')===pg.id) return; lsSet('w2w.pingSeen',pg.id);
+  var rows=(pg.lines||[]).slice(0,7).map(function(l){ return '<div style="font-size:.78em;line-height:1.35;color:'+(l.ok?'#bff0d4':'#f4b9ae')+'">'+(l.ok?'✅ ':'❌ ')+esc(l.t)+'</div>'; }).join('')+((pg.lines||[]).length>7?'<div style="font-size:.72em;color:#9fb0d6">+'+((pg.lines||[]).length-7)+' more</div>':'');
+  enqueueRise('<div class="gface" style="font-size:30px">'+esc(pg.icon||'🏈')+'</div><div class="rb"><div class="tag" style="color:var(--gold)">'+esc(pg.tag||'Play')+'</div><div class="top"><span class="nm">'+esc(pg.title||'')+'</span></div>'+rows+'</div>', 'hit', pg.dur||15000, (pg.tag||'')+' '+(pg.title||'')); }
+setInterval(function(){ loadProps().then(function(d){ showPing(d.ping); }); }, 30000); // pick up new props/parlays Mike sends during the night
 </script>
 </body></html>

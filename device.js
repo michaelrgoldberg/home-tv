@@ -37,7 +37,7 @@
     // bedroom TV (Nov 15 evening): game night — props visible for the ticker and pop-ups;
     // earnings and wager amounts stay behind the privacy switch
     bedroom: { rev:'2026-12-01-off', set:{ 'w2w.ticker':'off', 'w2w.notify':{ quiet:true, games:false, props:false }, 'w2w.banners':false, 'w2w.gameSlip':null, 'w2w.starred':[] } },
-    projector: { rev:'2026-12-13-pops', set:{ 'w2w.snooze':{}, 'w2w.privacy':{ props:false, calendar:true, earnings:true, money:true }, 'w2w.notify':{ quiet:true, games:false, props:true }, 'w2w.banners':false } } // Fire Stick: bet slips + pop-ups on (Mike, 12/13)
+    projector: { rev:'2026-12-13-ping', set:{ 'w2w.snooze':{}, 'w2w.privacy':{ props:false, calendar:true, earnings:true, money:true }, 'w2w.notify':{ quiet:true, games:false, props:true }, 'w2w.banners':false } } // Fire Stick: bet slips + pop-ups on (Mike, 12/13)
   };
   if(!PUSH[id]) delete PUSH[id];
   try{ var pu=PUSH[id]; if(pu && localStorage.getItem('w2w.pushRev')!==pu.rev){
