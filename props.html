@@ -684,6 +684,11 @@ function evalProp(p){
 
 // One pop-up per player when their stat moves (Mike, 12/13): headshot, the play, and every bet that
 // player is in with a progress bar. Shows when a leg hits, gets 60%+ of the way, or on a TD.
+
+// "is this leg getting there?" — needs N more, and on pace / behind pace from the game clock (Mike, 12/13)
+function paceBit(l){ if(l.kind&&l.kind!=='prop') return ''; var v=vals[l.id], st=settled(l); if(st==='won') return '<span style="color:#2ec47a">✅ hit</span>'; if(st==='lost') return '<span style="color:#e5533c">❌ missed</span>';
+  if(!over(l)) return ''; var need=needed(l)-(v||0), pj=null; try{ pj=projection(l); }catch(e){}
+  var out='needs '+need; if(pj&&pj.proj!=null){ var ok=pj.proj>l.line; out+=' · <span style="color:'+(ok?'#2ec47a':'#ffa52a')+'">'+(ok?'📈 on pace ':'📉 behind · pace ')+Math.round(pj.proj)+'</span>'; } return out; }
 function playPops(){ var G={}, order=[];
   parlays.forEach(function(pl){ pl.legs.forEach(function(l){ if(!l._delta) return; if(l.kind&&l.kind!=='prop'){ l._delta=0; return; }
     var k=String(l.player||l.disp||''); if(!G[k]){ G[k]={l:l,trig:false}; order.push(k); }
@@ -694,7 +699,7 @@ function playPops(){ var G={}, order=[];
     if(!g.trig||!rows.length||!propPops()||privProps()||TICKER) return;
     var face=L._face?'<div class="face" style="background-image:url(&quot;'+esc(L._face)+'&quot;)"></div>':'<div class="gface">🏈</div>';
     var legRow=function(l,me){ var v=vals[l.id], st=statusOf(l,v), n=over(l)?needed(l):null, pct=Math.round((st.prog||0)*100), lost=settled(l)==='lost', col=lost?'#e5533c':st.hit?'#2ec47a':pct>=60?'#ffcc00':'#4f9bff';
-      return '<div style="display:flex;align-items:center;gap:6px;font-size:.7em;margin-top:2px;'+(me?'font-weight:800;color:#fff':'color:#cdd7ee')+'"><span style="flex:none">'+(lost?'❌':st.hit?'✅':'⏳')+'</span><span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc((l.disp||l.player||'')+' '+(l.label||((l.dir==='u'?'u':'o')+l.line+' '+(l.statLabel||l.stat))))+'</span><span style="flex:none;width:60px;height:8px;border-radius:4px;background:#1e283c;overflow:hidden;display:inline-block"><i style="display:block;height:100%;width:'+(st.hit?100:pct)+'%;background:'+col+'"></i></span><b style="flex:none;min-width:40px;text-align:right">'+(v!=null?v:0)+(n?'/'+n:'')+'</b></div>'; };
+      return '<div style="display:flex;align-items:center;gap:6px;font-size:.7em;margin-top:2px;'+(me?'font-weight:800;color:#fff':'color:#cdd7ee')+'"><span style="flex:none">'+(lost?'❌':st.hit?'✅':'⏳')+'</span><span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc((l.disp||l.player||'')+' '+(l.label||((l.dir==='u'?'u':'o')+l.line+' '+(l.statLabel||l.stat))))+(me?' <span style="font-weight:600">· '+paceBit(l)+'</span>':'')+'</span><span style="flex:none;width:60px;height:8px;border-radius:4px;background:#1e283c;overflow:hidden;display:inline-block"><i style="display:block;height:100%;width:'+(st.hit?100:pct)+'%;background:'+col+'"></i></span><b style="flex:none;min-width:40px;text-align:right">'+(v!=null?v:0)+(n?'/'+n:'')+'</b></div>'; };
     var seenPl=[], slips=''; rows.forEach(function(r){ if(seenPl.indexOf(r.pl)<0) seenPl.push(r.pl); });
     seenPl.slice(0,2).forEach(function(pl){ var w=pl.legs.filter(function(l){return settled(l)==='won';}).length;
       slips+='<div style="margin-top:5px;padding-top:4px;border-top:1px solid #2a3550"><div style="font-size:.72em;color:#ffcc00;font-weight:800">'+esc(pl.name||'Parlay')+' · '+w+'/'+pl.legs.length+' hit</div>'+pl.legs.map(function(l){ return legRow(l, String(l.player||l.disp||'')===k); }).join('')+'</div>'; });
@@ -703,7 +708,7 @@ function playPops(){ var G={}, order=[];
       return '<div style="display:flex;align-items:center;gap:6px;font-size:.74em;margin-top:3px"><span style="flex:none">'+(r.st.hit?'✅':'⏳')+'</span><span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(r.pl.name||'Parlay')+' · '+esc(r.l.label||((r.l.dir||'o')+r.l.line+' '+(r.l.statLabel||r.l.stat)))+'</span>'
         +'<span style="flex:none;width:70px;height:9px;border-radius:5px;background:#1e283c;overflow:hidden;display:inline-block"><i style="display:block;height:100%;width:'+(r.st.hit?100:pct)+'%;background:'+col+'"></i></span><b style="flex:none;min-width:44px;text-align:right">'+(r.v!=null?r.v:0)+(n?'/'+n:'')+'</b></div>'; }).join('')+(rows.length>6?'<div style="font-size:.7em;color:#9fb0d6">+'+(rows.length-6)+' more</div>':'');
     var hitAny=rows.some(function(r){return r.st.hit;});
-    enqueueRise(face+'<div class="rb"><div class="top"><span class="nm">'+esc(L.disp||L.player)+(L.team?' <span class="tm">'+esc(L.team)+'</span>':'')+'</span><span class="delta">'+(hitAny?'🏆 HIT':'+'+dl+' '+esc(L.statLabel||L.stat))+'</span></div>'+(L._play?'<div style="font-size:.72em;color:#cdd7ee;margin:2px 0">'+esc(String(L._play).slice(0,110))+'</div>':'')+list+'</div>', hitAny?'hit':'', 10000, (L.disp||L.player)+' '+rows.length+' bets');
+    enqueueRise(face+'<div class="rb"><div class="top"><span class="nm">'+esc(L.disp||L.player)+(L.team?' <span class="tm">'+esc(L.team)+'</span>':'')+'</span><span class="delta">'+(hitAny?'🏆 HIT':'+'+dl+' '+esc(L.statLabel||L.stat))+'</span></div>'+(L._play?'<div style="font-size:.72em;color:#cdd7ee;margin:2px 0">'+esc(String(L._play).slice(0,110))+'</div>':'')+'<div style="font-size:.74em;margin:2px 0">'+paceBit(L)+'</div>'+list+'</div>', hitAny?'hit':'', 10000, (L.disp||L.player)+' '+rows.length+' bets');
   }); }
 function allLegs(){ var r=[]; parlays.forEach(function(pl){ r=r.concat(pl.legs); }); return r; }
 function poll(){
@@ -776,6 +781,7 @@ function showRise(p){ if(TICKER||!propPops()) return;
   var sl=p.statLabel||p.stat;
   var html=face+'<div class="rb"><div class="top"><span class="nm">'+esc(p.disp||p.player)+(p.team?' <span class="tm">'+esc(p.team)+'</span>':'')+'</span><span class="delta">'+(st.hit?'🏆 HIT!':'+'+p._delta+' '+esc(sl))+'</span></div><div class="tot"><b>'+p._newVal+'</b> '+esc(sl)+' · '+(st.hit?'prop hit!':('+'+(needed(p)-p._newVal)+' to go'))+'</div>'+(p._play?'<div class="play">'+esc(p._play)+'</div>':'')+'</div>';
   html=face+ring+html.slice(face.length);
+  try{ var pb=paceBit(p); if(pb) html=html.replace(/<\/div>$/,'<div style="font-size:.74em;margin-top:2px">'+pb+'</div></div>'); }catch(e){}
   enqueueRise(html, st.hit?'hit':'', st.hit?9000:6500, (p.disp||p.player)+' +'+p._delta+' '+sl+' → '+p._newVal+(st.hit?' ✓ HIT':''));
 }
 function showParlayHit(pl){ if(TICKER||privProps()||!propPops()) return;
