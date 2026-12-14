@@ -312,7 +312,6 @@ function playerMeta(d, playerName){ if(!playerName) return {min:0,pf:0}; var lna
 
 // --- ESPN scoreboard / summary (cached) ---
 // The TV picture runs ~20 s behind live, so every score/stat this page shows is held back 20 s (Mike, 12/13)
-try{ if(window.W2W_DEVICE&&W2W_DEVICE.id==='projector'){ var _st=document.createElement('style'); _st.textContent='#rise.show{opacity:.5!important}'; document.head.appendChild(_st); } }catch(e){} // Fire Stick pop-ups at 50% (Mike, 12/13)
 var LAG_MS=20000, lagBuf={};
 function lagged(k,d){ var now=Date.now(), b=lagBuf[k]||(lagBuf[k]=[]); b.push({t:now,d:d}); while(b.length>1&&b[1].t<=now-LAG_MS) b.shift(); return b[0].d; }
 var sbCache={};
