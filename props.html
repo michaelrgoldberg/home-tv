@@ -346,7 +346,7 @@ function moneySummary(){ if(privMoney()) return ''; var staked=0, toWin=0, won=0
   return '<div class="money">'+parts.join(' &nbsp;|&nbsp; ')+'</div>'; }
 function propPops(){ return (lsGet('w2w.notify',{})||{}).props!==false; }
 function privProps(){ return !!(lsGet('w2w.privacy',{})||{}).props; }
-function isQuiet(){ return getNotify().quiet && Date.now()>summonUntil; } // a deliberate ☰ double-press shows the card even in quiet mode
+function isQuiet(){ if(window.W2W_DEVICE&&W2W_DEVICE.id==='projector') return Date.now()>summonUntil; /* Fire Stick: pop-ups only, never the card (Mike, 12/13) */ return getNotify().quiet && Date.now()>summonUntil; } // a deliberate ☰ double-press shows the card even in quiet mode
 function getStarred(){ var a=lsGet('w2w.starred',[]); return Array.isArray(a)?a:[]; }
 function starLevel(id){ var m=lsGet('w2w.starLevel',{}); return +(m[id]||1); } // 1 key moments, 2 every score
 function sportFromLg(lg){ if(/basketball/.test(lg))return'bk'; if(/football/.test(lg))return'fb'; if(/hockey/.test(lg))return'hk'; if(/baseball/.test(lg))return'bb'; if(/soccer/.test(lg))return'sc'; return'gen'; }
