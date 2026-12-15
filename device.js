@@ -36,7 +36,7 @@
   var PUSH = {
     // bedroom TV (Nov 15 evening): game night — props visible for the ticker and pop-ups;
     // earnings and wager amounts stay behind the privacy switch
-    bedroom: { rev:'2026-12-01-off', set:{ 'w2w.ticker':'off', 'w2w.notify':{ quiet:true, games:false, props:false }, 'w2w.banners':false, 'w2w.gameSlip':null, 'w2w.starred':[] } },
+    bedroom: { rev:'2026-12-14-pops', set:{ 'w2w.ticker':'off', 'w2w.snooze':{}, 'w2w.privacy':{ props:false, money:true }, 'w2w.notify':{ quiet:true, games:false, props:true }, 'w2w.banners':false } }, // bedroom: prop/parlay pop-ups on (Mike, 12/14)
     projector: { rev:'2026-12-13-ping', set:{ 'w2w.snooze':{}, 'w2w.privacy':{ props:false, calendar:true, earnings:true, money:true }, 'w2w.notify':{ quiet:true, games:false, props:true }, 'w2w.banners':false } } // Fire Stick: bet slips + pop-ups on (Mike, 12/13)
   };
   if(!PUSH[id]) delete PUSH[id];
@@ -49,14 +49,15 @@
   } }catch(e){}
   // Fire Stick: make sure the overlay that raises bet pop-ups is running (card itself stays hidden: quiet = pop-ups only).
   // A new settings push reloads it once so it picks up the newest page (Mike, 12/13).
-  if(id==='projector' && (window.TV||window.OV) && !window.OV){ try{
-    var fresh=localStorage.getItem('w2w.ovRev')!==PUSH.projector.rev, go=function(p){ try{ fetch('http://127.0.0.1:8777/'+p).catch(function(){}); }catch(e){} };
-    if(fresh){ localStorage.setItem('w2w.ovRev', PUSH.projector.rev); go('propcard/hide'); setTimeout(function(){ go('propcard/show'); }, 2500); }
+  if((id==='projector'||id==='bedroom') && PUSH[id] && (window.TV||window.OV) && !window.OV){ try{
+    var fresh=localStorage.getItem('w2w.ovRev')!==PUSH[id].rev, go=function(p){ try{ fetch('http://127.0.0.1:8777/'+p).catch(function(){}); }catch(e){} };
+    if(fresh){ localStorage.setItem('w2w.ovRev', PUSH[id].rev); go('propcard/hide'); setTimeout(function(){ go('propcard/show'); }, 2500); }
     else setTimeout(function(){ go('propcard/show'); }, 3000);
   }catch(e){} }
   // Auto re-lock: once no page on this screen has been open for ~an hour (done watching, TV asleep),
   // the next wake flips this screen's private switches back on. Unlocking stays manual in 🔒 Privacy.
-  var RELOCK = { bedroom:{ props:true, money:true }, projector:{ calendar:true, earnings:true, money:true }, // Fire Stick keeps bets showing (Mike, 12/13)
+  var RELOCK = { bedroom:{ money:true }, // bedroom keeps bet pop-ups (Mike, 12/14)
+                 projector:{ calendar:true, earnings:true, money:true }, // Fire Stick keeps bets showing (Mike, 12/13)
                  desktop:{ props:true, calendar:true, earnings:true, money:true } };
   try{
     // On the TVs the app keeps a screen-on heartbeat that survives app updates; trust it over web storage,
