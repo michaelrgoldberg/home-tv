@@ -236,10 +236,9 @@ footer{color:var(--soft);font-size:14.5px;border-top:1px solid var(--line);paddi
     if(S.err){e.className='err';e.textContent='A change did not save. Check the internet, then reload the page.';return}
     e.className='';e.textContent=S.live?(pending?'Saving…':'Live: changes show on every copy.'):'Connecting…'}
   function who(){return ui.who||'Someone'}
-  var TOPIC='';
   function notify(msg){
-    if(!TOPIC)return;
-    try{fetch('https://ntfy.sh/'+TOPIC,{method:'POST',body:msg,headers:{'Title':'Homework','Tags':'pencil'}}).catch(function(){})}catch(e){}
+    if(!K)return;
+    try{fetch(url('log'),{method:'POST',body:JSON.stringify({t:Date.now(),msg:String(msg).slice(0,200)})}).catch(function(){})}catch(e){}
   }
   function connect(){
     if(!K||K.length<40){$('plan').textContent='This link is missing its key. Open the full link you were sent.';return}
@@ -252,7 +251,7 @@ footer{color:var(--soft);font-size:14.5px;border-top:1px solid var(--line);paddi
     es.addEventListener('cancel',function(){$('plan').textContent='This link is not allowed to open the list.';es.close()});
     es.onerror=function(){S.live=false;syncMsg()};
   }
-  function after(){S.live=true;norm();TOPIC=S.topic||'';
+  function after(){S.live=true;norm();
     if(S.name){$('title').textContent=S.name+"'s homework";document.title=S.name+"'s homework";
       $('whoKid').textContent=S.name;$('whoKid').setAttribute('data-who',S.name);$('optKid').textContent=S.name;$('optKid').value=S.name}
     if(S.updated){var u=new Date(S.updated);
@@ -404,6 +403,7 @@ footer{color:var(--soft);font-size:14.5px;border-top:1px solid var(--line);paddi
     f.appendChild(timerBlock());
     var a=el('div','acts');
     var p=el('button','primary','I finished this');p.type='button';p.addEventListener('click',function(){setDone(cur,true)});a.appendChild(p);
+    if(ui.current===cur.id&&state.picked){var pb=el('button','link','Put this back');pb.type='button';pb.addEventListener('click',function(){ui.current=null;ui.flash=null;save();render()});a.appendChild(pb)}
     if(others.length){var l=el('button','link','Do a different one first');l.type='button';l.addEventListener('click',function(){ui.current=others[0].id;save();render()});a.appendChild(l)}
     f.appendChild(a);box.appendChild(f);
   }
@@ -453,7 +453,7 @@ footer{color:var(--soft);font-size:14.5px;border-top:1px solid var(--line);paddi
     $('starText').textContent=wk+(wk===1?' star':' stars')+' this week';
     $('starGoal').textContent=tn?tn+' today':'';
 
-    focusCard(finished?null:cur,others,{finished:finished,doneNow:nowDone,workLeft:work.length,catchUp:catchUp,packLeft:packLeft,tonight:tn,approved:!!S.approved[td]});
+    focusCard(finished?null:cur,others,{finished:finished,doneNow:nowDone,workLeft:work.length,catchUp:catchUp,picked:!!ui.current&&!!cur&&ui.current===cur.id&&cur!==work[0],packLeft:packLeft,tonight:tn,approved:!!S.approved[td]});
 
     $('secNext').hidden=!others.length;
     fill('listNext',others);$('nNext').textContent=others.length?others.length+' more':'';
