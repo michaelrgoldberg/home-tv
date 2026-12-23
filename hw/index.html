@@ -8,7 +8,7 @@
 <meta name="referrer" content="no-referrer">
 <meta name="claude:search" content="A homework tracker for one student that shows a single task to do now, broken into small steps, with a work timer and a short break. It follows the same routine each day: see tonight's plan, work through it one task at a time, then pack the bag. Later work and catch-up work stay folded away. Also called a homework planner, focus checklist or assignment to-do list.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Figtree:wght@400;500;600&family=Caveat:wght@500;700&display=swap" rel="stylesheet">
 <style>
 :root{
   /* layout: one narrow column in routine order: plan line, one task to do now, what is after, pack, then folded extras */
@@ -80,6 +80,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:
 <header class="top">
   <h1 id="title">Homework</h1>
   <div class="today" id="today"></div>
+  <section class="notes" id="notes" aria-label="Notes from Mom and Dad"></section>
   <ol class="route" aria-label="Tonight's routine">
     <li id="r1"><b>1</b><strong>Start</strong><span>Unpack and see tonight's list</span><em>You are here</em></li>
     <li id="r2"><b>2</b><strong>Work</strong><span>One task at a time</span><em>You are here</em></li>
@@ -117,7 +118,30 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:
 .show h2{font-size:26px}
 .show ul{margin:4px 0 0;padding-left:20px}
 </style>
+<style>
+.notes{display:flex;flex-direction:column;gap:14px;margin:14px 0 6px}
+.notes[hidden]{display:none}
+.postit{position:relative;background:#fff3a3;color:#3b3214;border-radius:3px 3px 14px 3px;padding:18px 18px 12px;box-shadow:0 1px 1px rgba(0,0,0,.08),0 8px 18px -8px rgba(80,60,0,.35);transform:rotate(-1.2deg)}
+.postit:nth-child(even){transform:rotate(1deg);background:#fff0a0}
+.postit::before{content:"";position:absolute;top:-9px;left:50%;width:84px;height:20px;margin-left:-42px;background:rgba(255,255,255,.55);box-shadow:0 1px 2px rgba(0,0,0,.08);transform:rotate(-2deg)}
+.postit p{margin:0;font-family:"Caveat","Comic Sans MS",cursive;font-size:27px;line-height:1.2;white-space:pre-wrap;overflow-wrap:anywhere}
+.postit .by{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px;font-size:14px;font-weight:600;color:#6b5a1e;flex-wrap:wrap}
+.postit .rx{display:flex;gap:8px}
+.postit .rx button{border:1.5px solid #d9c25a;background:rgba(255,255,255,.45);border-radius:99px;padding:5px 12px;font-size:18px;line-height:1}
+.postit .rx button[aria-pressed="true"]{background:#ffd9df;border-color:#d4475f;box-shadow:0 0 0 2px #d4475f inset}
+.postit .rx span{font-size:18px}
+.postit .del{color:#6b5a1e;font-size:13px;text-decoration:underline;padding:4px}
+.compose{display:flex;flex-direction:column;gap:8px}
+.compose textarea{font:500 22px/1.25 "Caveat","Comic Sans MS",cursive;color:#3b3214;background:#fff8c6;border:1px dashed #cdb54a;border-radius:6px;padding:12px;min-height:70px;resize:vertical}
+.compose .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.compose button{background:var(--accent);color:var(--accent-ink);border-radius:12px;padding:10px 18px;font-weight:600}
+.older{color:var(--soft);font-size:14px;font-weight:600;text-decoration:underline;align-self:flex-start;padding:4px 0}
+.pcode{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pcode input{font:inherit;width:9em;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .postit{background:#f3e27a}}
+</style>
 <div id="whoAsk" class="banner" hidden><strong>Who is using this device?</strong><div class="tbtns"><button class="tbtn" type="button" id="whoKid" data-who="Student">Student</button><button class="tbtn" type="button" data-who="Dad">Dad</button><button class="tbtn" type="button" data-who="Mom">Mom</button></div></div>
+<form id="codeAsk" class="banner" hidden><strong id="codeMsg">Parent code</strong><div class="pcode"><input id="codeIn" type="password" inputmode="numeric" autocomplete="off" aria-label="Parent code" placeholder="4+ digits"><button class="tbtn" type="submit">OK</button><button class="tbtn" type="button" id="codeCancel">Cancel</button></div><span class="err" id="codeErr"></span></form>
 <section class="blk" id="secStart">
   <div class="sh"><h3>When you get home</h3></div>
   <div class="list" id="listStart"></div>
@@ -232,7 +256,7 @@ footer{color:var(--soft);font-size:14.5px;border-top:1px solid var(--line);paddi
     var o=obj;for(var i=0;i<parts.length-1;i++){if(typeof o[parts[i]]!=='object'||o[parts[i]]===null)o[parts[i]]={};o=o[parts[i]]}
     if(val===null||val===undefined)delete o[parts[parts.length-1]];else o[parts[parts.length-1]]=val;return obj;
   }
-  function norm(){['items','done','mine','pack','ledger','approved'].forEach(function(k){if(!S[k]||typeof S[k]!=='object')S[k]={}});
+  function norm(){['items','done','mine','pack','ledger','approved','notes','meta'].forEach(function(k){if(!S[k]||typeof S[k]!=='object')S[k]={}});
     items=Object.keys(S.items).map(function(k){return S.items[k]}).concat(Object.keys(S.mine).map(function(k){var m=S.mine[k];m.mine=true;return m}));}
   var pending=0;
   function w(path,val){
@@ -429,9 +453,42 @@ footer{color:var(--soft);font-size:14.5px;border-top:1px solid var(--line);paddi
     r.appendChild(t);r.addEventListener('click',onToggle);return r;
   }
 
+  var showOlder=false, pendingWho='';
+  function isParent(){return ui.who==='Dad'||ui.who==='Mom'}
+  function isKid(){return !!ui.who&&!isParent()}
+  function renderNotes(){
+    var box=$('notes');box.textContent='';
+    var list=Object.keys(S.notes).map(function(k){var n=S.notes[k];return n&&typeof n==='object'?Object.assign({key:k},n):null}).filter(function(n){return n&&n.text});
+    list.sort(function(a,b){return (b.t||0)-(a.t||0)});
+    var shown=showOlder?list:list.slice(0,2);
+    shown.forEach(function(n){
+      var c=el('article','postit');c.appendChild(el('p',null,n.text));
+      var by=el('div','by');
+      var when=n.t?new Date(n.t).toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'}):'';
+      by.appendChild(el('span',null,'\u2014 '+(n.from||'Mom & Dad')+(when?' \u00b7 '+when:'')));
+      var rx=el('div','rx'), R=n.react||{};
+      [['like','\ud83d\udc4d','Thumbs up'],['heart','\u2764\ufe0f','Heart']].forEach(function(r){
+        if(isKid()){var b=el('button',null,r[1]);b.type='button';b.setAttribute('aria-label',r[2]);b.setAttribute('aria-pressed',R[r[0]]?'true':'false');
+          b.addEventListener('click',function(){var on=!R[r[0]];w('notes/'+n.key+'/react/'+r[0],on?Date.now():null);if(on)notify(who()+' sent '+r[1]+' to '+(n.from||'a')+'\u2019s note');renderNotes()});rx.appendChild(b)}
+        else if(R[r[0]])rx.appendChild(el('span',null,r[1]));
+      });
+      if(isParent()){var d=el('button','del','Remove');d.type='button';d.setAttribute('aria-label','Remove this note');d.addEventListener('click',function(){w('notes/'+n.key,null);renderNotes()});rx.appendChild(d)}
+      by.appendChild(rx);c.appendChild(by);box.appendChild(c);
+    });
+    if(list.length>2){var o=el('button','older',showOlder?'Show fewer notes':'Show '+(list.length-2)+' older note'+(list.length-2===1?'':'s'));o.type='button';o.addEventListener('click',function(){showOlder=!showOlder;renderNotes()});box.appendChild(o)}
+    if(isParent()){
+      var f=el('form','compose');var ta=el('textarea');ta.id='noteText';ta.maxLength=240;ta.placeholder='Write a note to '+(S.name||'her')+'\u2026';ta.setAttribute('aria-label','New note');
+      var row=el('div','row');var pb=el('button',null,'Post note');pb.type='submit';row.appendChild(pb);row.appendChild(el('span','hint','Shows at the top of her page.'));
+      f.appendChild(ta);f.appendChild(row);
+      f.addEventListener('submit',function(e){e.preventDefault();var t=ta.value.trim();if(!t)return;var id='n'+Date.now();w('notes/'+id,{text:t.slice(0,240),from:ui.who,t:Date.now()});notify(who()+' posted a note: '+t.slice(0,80));ta.value='';renderNotes()});
+      box.appendChild(f);
+    }
+    box.hidden=!list.length&&!isParent();
+  }
   function render(){
     if(!loaded)return;
-    $('whoAsk').hidden=!!ui.who;$('whoSel').value=ui.who||'';
+    $('whoAsk').hidden=!!ui.who||!$('codeAsk').hidden;$('whoSel').value=ui.who||'';
+    renderNotes();
     var td=todayStr(), pk0=S.pack[td]||{};
     function togglePack(k,label){return function(){lastAct=Date.now();var v=!pk0[k];w('pack/'+td+'/'+k,v?true:null);if(v)notify(who()+' ticked: '+label);save();render()}}
     var work=[],bring=[],soon=[],late=[],fin=[];
@@ -500,7 +557,19 @@ footer{color:var(--soft);font-size:14.5px;border-top:1px solid var(--line);paddi
     save();
   }
 
-  function setWho(v){ui.who=v||'';save();render()}
+  async function sha(t){try{var b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('hw:'+t));return Array.from(new Uint8Array(b)).map(function(x){return x.toString(16).padStart(2,'0')}).join('')}catch(e){return ''}}
+  function setWho(v){
+    v=v||'';
+    if((v==='Dad'||v==='Mom')&&ui.who!==v){pendingWho=v;var has=!!(S.meta&&S.meta.parentHash);
+      $('codeMsg').textContent=has?'Enter the parent code':'Make a parent code (you\u2019ll use it on each parent device)';$('codeErr').textContent='';$('codeIn').value='';
+      $('codeAsk').hidden=false;$('whoAsk').hidden=true;$('whoSel').value=ui.who||'';$('codeIn').focus();return}
+    ui.who=v;save();render()}
+  $('codeAsk').addEventListener('submit',async function(e){e.preventDefault();var c=$('codeIn').value.trim();
+    if(c.length<4){$('codeErr').textContent='Use at least 4 digits or letters.';return}
+    var h=await sha(c), cur=S.meta&&S.meta.parentHash;
+    if(!cur){w('meta/parentHash',h)}else if(h!==cur){$('codeErr').textContent='That code doesn\u2019t match.';return}
+    ui.who=pendingWho;pendingWho='';$('codeAsk').hidden=true;save();render()});
+  $('codeCancel').addEventListener('click',function(){pendingWho='';$('codeAsk').hidden=true;render()});
   Array.prototype.forEach.call(document.querySelectorAll('[data-who]'),function(b){b.addEventListener('click',function(){setWho(b.getAttribute('data-who'))})});
   $('whoSel').addEventListener('change',function(){setWho(this.value)});
   $('addForm').addEventListener('submit',function(e){
