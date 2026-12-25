@@ -1956,8 +1956,10 @@ else {
     if(/netflix/.test(s)) r.push('netflix');
     if(/prime video|amazon/.test(s)) r.push('prime');
     if(/peacock/.test(s)) r.push('peacock');
+    if(/^(espn|espn2|espnu|espnews|espn\+|espn plus|espn3|espn deportes|secn|sec network|sec network\+|acc network|accn|accnx|longhorn network|espn unlimited)$/.test(s)) r.push('espn'); /* ESPN Unlimited (12/25) */
     if(/^cbs$/.test(s)) r.push('yttv');
     else if(/^(abc|nbc|fox|espn|espn2|espnu|espnews|secn|sec network|acc network|accn|btn|big ten network|cbssn|cbs sports network|fs1|fs2|tnt|tbs|trutv|usa net(work)?|usa|nfl net(work)?|nfl network|nba tv|mlb net(work)?|mlb network|nhl net(work)?|nhl network|golf|golf channel|nbcsn|telemundo|univision|unimas|tudn|fox deportes|espn deportes|cw|the cw|ion|universo|cnbc)$/.test(s)) r.push('yttv');
+    if(/^abc$/.test(s)) r.push('espn'); /* ESPN-produced games on ABC also stream in the ESPN app */
     if(/mlb\.tv|mlb tv/.test(s)) r.push('mlb');
     if(/league pass/.test(s)) r.push('nba');
     return r; }
@@ -2029,7 +2031,9 @@ else {
         if(!apps.length && x.l[0]==='mlb') apps.push('mlb');
         var tms=(c.competitors||[]).slice().sort(function(a,b){return a.homeAway==='away'?-1:1;});
         var st=(e.status||{}).type||{};
-        games.push({id:e.id,lg:x.l,date:new Date(e.date),name:e.name,tms:tms,state:st.state,detail:st.shortDetail||st.detail||'',nets:nets,apps:apps,note:(c.notes&&c.notes[0]&&c.notes[0].headline)||''});
+        var gl=((e.links||[]).filter(function(l){ return /espn\.com\/.+\/game/.test(l.href||''); })[0]||{}).href||'';
+        if(apps.indexOf('espn')>0){ apps.splice(apps.indexOf('espn'),1); apps.unshift('espn'); } /* ESPN app first when the game is on an ESPN channel */
+        games.push({id:e.id,url:gl,lg:x.l,date:new Date(e.date),name:e.name,tms:tms,state:st.state,detail:st.shortDetail||st.detail||'',nets:nets,apps:apps,note:(c.notes&&c.notes[0]&&c.notes[0].headline)||''});
       }); });
       render();
     });
@@ -2107,6 +2111,10 @@ else {
   function launchApp(a,g){ var p=APPS[a]; if(!p) return;
     if(a==='yttv'&&g){ var q=g.tennis?g.q:g.tms.map(function(c){return (c.team||{}).displayName||'';}).join(' vs ');
       location.href='intent://tv.youtube.com/search?q='+encodeURIComponent(q)+'#Intent;scheme=https;package='+p[1]+';launchFlags=0x10008000;end'; return; }
+    if(a==='espn'&&g&&g.url){ var u=String(g.url).replace(/^https?:\/\//,''); spToast('▶ Opening this game in the ESPN app…');
+      var gone=false, hid=function(){ if(document.hidden) gone=true; }; document.addEventListener('visibilitychange',hid);
+      location.href='intent://'+u+'#Intent;scheme=https;package='+p[1]+';launchFlags=0x10008000;end';
+      setTimeout(function(){ document.removeEventListener('visibilitychange',hid); if(!gone&&!document.hidden) location.href=appIntent(p[1]); },1800); return; }
     location.href=appIntent(p[1]); }
   function spToast(html){ var t=document.getElementById('spToast'); if(!t){ t=document.createElement('div'); t.id='spToast'; t.style.cssText='position:fixed;left:50%;bottom:4vw;transform:translateX(-50%);background:rgba(8,12,30,.97);border:.12vw solid #2ec47a;color:#eaf2ff;padding:1vw 1.7vw;border-radius:1vw;font-size:1.2vw;line-height:1.5;z-index:99;max-width:58vw;text-align:center;box-shadow:0 .6vw 2vw rgba(0,0,0,.55)'; $s('sp').appendChild(t); } t.innerHTML=html; t.style.display='block'; clearTimeout(t._t); t._t=setTimeout(function(){t.style.display='none';},6000); }
   $s('sp').addEventListener('click',function(e){ e.stopPropagation();
